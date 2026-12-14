@@ -57,13 +57,14 @@ class MCERB_Widget_Events extends MCERB_Widget_Event_Base {
         $this->start_controls_section('content', ['label' => __('Events list', 'mcerb')]);
         $this->category_control();
         $this->add_control('filters', ['label' => __('Show category filters', 'mcerb'), 'type' => \Elementor\Controls_Manager::SWITCHER, 'return_value' => 'yes', 'default' => 'yes']);
+        $this->add_control('limit', ['label' => __('How many Events (0: all)', 'mcerb'), 'type' => \Elementor\Controls_Manager::NUMBER, 'min' => 0, 'default' => 0]);
         $this->end_controls_section();
         $this->style_controls();
     }
 
     protected function render() {
         $s = $this->get_settings_for_display();
-        echo MCERB_Events_Front::events(['category' => $s['category'], 'filters' => $s['filters'] === 'yes' ? 'yes' : 'no']); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside
+        echo MCERB_Events_Front::events(['category' => $s['category'], 'filters' => $s['filters'] === 'yes' ? 'yes' : 'no', 'limit' => (int) $s['limit']]); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside
     }
 }
 

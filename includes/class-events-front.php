@@ -74,7 +74,7 @@ class MCERB_Events_Front {
 
     public static function events($atts = []): string {
         self::assets();
-        $atts = shortcode_atts(['category' => '', 'filters' => 'yes'], (array) $atts, 'mcerb_events');
+        $atts = shortcode_atts(['category' => '', 'filters' => 'yes', 'limit' => 0], (array) $atts, 'mcerb_events');
         $active = isset($_GET['category']) ? sanitize_title(wp_unslash($_GET['category'])) : sanitize_title($atts['category']);
         // One card per Event, at its soonest upcoming date
         $first = [];
@@ -94,6 +94,9 @@ class MCERB_Events_Front {
             $first = array_filter($first, function ($d) use ($active) {
                 return has_term($active, MCERB_Events::TAX, $d['event_id']);
             });
+        }
+        if ((int) $atts['limit'] > 0) {
+            $first = array_slice($first, 0, (int) $atts['limit'], true);
         }
         asort($terms);
         ob_start(); ?>

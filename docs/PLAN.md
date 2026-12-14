@@ -31,12 +31,17 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
   - Event categories, which the admin adds and renames;
   - one or more Ticket types, each priced per Person;
   - an optional cap on Persons per Event date, and an optional stock limit per Ticket type; "Sold out" shows when either runs out;
-  - a "blocks rooms" switch, on by default, with the Rooms to block ticked (default: all).
+  - a "blocks rooms" switch, on by default, with the Rooms to block ticked (default: all);
+  - a Private switch: a Private event is hidden from every public page (no Event dot either) and sells no tickets, but still blocks its Rooms, shown as plain Unavailable (user, 2026-12-14);
+  - an optional Event fee on any Event, admin-only: what the host pays the venue, recorded, not paid through the plugin (user, 2026-12-14).
+- The Event edit screen: a table of saved Event dates with "+ Add date" (one row at a time; unsold dates editable in place, sold ones locked) and a "Repeat weekly" helper that opens on demand; Ticket types as rows with "+ Add ticket type" and a remove on each row, starting with one empty row; the cap as one field under them (user, 2026-12-14).
 - An Event purchase is any number of Persons across the Ticket types, up to 10 per purchase (editable), for one Event date.
 - A ₱0 Ticket type skips payment and confirms straight away.
 
 ## Paying
 - Manual transfer to GCash or bank, as in the mockups:
+  - the Guest first chooses a Payment method (GCash or Bank transfer; only methods with details in Settings show, and a lone one is picked for them), and the pay step shows only that method's details and QR;
+  - the choice is saved on the booking and can change until the receipt is sent; the upload waits for a choice; admins see it in Waiting for payment (user, 2026-12-14);
   - the Guest uploads the receipt;
   - the place is held (the Hold) for 24 hours, or until 1 hour before the start, whichever comes first;
   - Venue staff or an admin confirms or declines.
@@ -50,11 +55,19 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 - Refunds happen outside the plugin.
 
 ## Guests
-- The first booking creates a WordPress account from the Guest's email and emails a "set your password" link. Login and password reset are WordPress's own.
+- The first booking creates a WordPress account from the Guest's email and emails a "set your password" link (this one email comes in milestone 3, the rest in 4). Login and password reset are WordPress's own.
+- A booking made while logged out with an email that already has an account goes into that account's My bookings; only that logged-in account sees it (user, 2026-12-14).
+- Logged-in Guests get the booking form filled in with their name, mobile and email.
+- A Guest's own cancel (only while waiting for payment) frees the Hours or places at once; the booking shows as Cancelled to the Guest and in the admin lists (user, 2026-12-14).
+- No separate Customers screen: the Bookings and purchases screen searches by name, email or mobile (user, 2026-12-14).
 - My bookings shows Upcoming and Past, with each one's status and Reference.
 - A Guest can cancel only while the booking is waiting for payment. After it's confirmed they contact the venue; admins can cancel or move it.
 
 ## Emails (email only, wording editable)
+- Sent with WordPress's own `wp_mail`, so any SMTP plugin the site uses carries them; the plugin has no SMTP settings of its own (user, 2026-12-14).
+- Settings is split into tabs: General (Reference prefix, Hold, pages), Payment (GCash, bank, QR codes), Notifications (admin recipients, defaulting to the site admin email; sender name and address; an on/off switch per email) (user, 2026-12-14).
+- First two emails, in 0.3.0: to the admin, "New booking or purchase" (Reference, Guest, what, total, link to Waiting for payment); to the Guest, "We got your booking" (Reference, total, pay link, Hold deadline). The rest come later (user, 2026-12-14).
+- Live sites send through an SMTP plugin such as FluentSMTP; tests catch the emails in code (user, 2026-12-14).
 - To the Guest: received (with payment details), confirmed, declined, Hold expired, reminder the day before.
 - To the admin: new booking or purchase, with the receipt attached.
 
@@ -68,7 +81,7 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
   - Promo codes;
   - Settings: payment details, Hold, how far ahead, emails, Reference prefix.
 - Venue staff role: confirms or declines payments, adds Blocks, books for walk-ins (marked paid at the counter). Can't change prices, Rooms or settings.
-- Blocks: admins close Hours on purpose, with a note only admins see. Private events are Blocks.
+- Blocks: admins close Hours on purpose, with a note only admins see. Private events are Events with the Private switch (user, 2026-12-14).
 
 ## On the pages
 - The plugin's own UI (HTML, CSS, JS) is wrapped as **Elementor widgets** so pages stay Elementor-only and get styled in the Elementor panel. It also has **shortcodes** for sites without Elementor.
@@ -90,8 +103,9 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 ## Milestones
 1. **Room bookings, manual payment** (done, 0.1.0): Rooms, the availability engine, the calendar (month, day, Hour boxes, name, mobile, email), the pay step (payment details, Reference, receipt upload), the Waiting for payment list with Confirm and Decline, the Unavailable reasons Booked and Closed, the `[mcerb_booking]` shortcode and the Booking calendar Elementor widget.
 2. **Blocks and Events** (done, 0.2.0): Events, Event dates (one by one or repeating weekly), Event categories, Ticket types with Persons, the cap and stock rules, Event purchases with the same pay step (a ₱0 purchase confirms straight away), Blocks, Events and Blocks holding Room time (an Event date that clashes with a Room booking doesn't block, and the admin is told which Reference), the Unavailable reasons Event and Blocked, Event dots on the month, the `[mcerb_next_event]`, `[mcerb_events]` and `[mcerb_tickets]` shortcodes and their Elementor widgets.
-3. Promo codes, Guest accounts and My bookings, Credit.
-4. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
+3. **0.3.0, Event screen and Payment method:** Private events, Event fee, the new Event edit screen (dates and Ticket types as rows with "+"), Payment method on the pay step, Settings in tabs with Notifications, the two first emails.
+4. Promo codes, Guest accounts and My bookings (with the "set your password" email), Guest cancel, Credit.
+5. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
 
 ## Running the tests
 - `php tests/availability-test.php`

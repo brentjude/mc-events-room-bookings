@@ -21,18 +21,26 @@ An **Hour** a Guest can't pick, shown with its reason: Booked, an **Event**'s na
 _Avoid_: Crash out, taken, struck out
 
 **Block**:
-Hours an admin closes on purpose, with a note only admins see. Private events are Blocks.
-_Avoid_: Private event, hold, blackout
+Hours an admin closes on purpose, with a note only admins see, for anything that isn't an **Event** (maintenance, a staff meeting).
+_Avoid_: Hold, blackout
 
 ## Events
 
 **Event**:
-A public happening at the venue with one or more **Event dates**, one or more **Ticket types** and a cap on **Persons**. It can make chosen **Rooms**' Hours Unavailable while it runs.
+A happening at the venue with one or more **Event dates**, one or more **Ticket types** and a cap on **Persons**. It can make chosen **Rooms**' Hours Unavailable while it runs. Public unless it is a **Private event**.
 _Avoid_: Activity, class, workshop (as the general term)
 
 **Event date**:
 One date and time an **Event** runs. A repeating Event has many; places and sales count per Event date.
 _Avoid_: Occurrence, instance, session
+
+**Private event**:
+An **Event** Guests never see and that sells no tickets, such as a birthday a host has booked. It still makes its **Rooms**' Hours Unavailable, shown as plain Unavailable with no name.
+_Avoid_: Block (for an event), closed event, exclusive
+
+**Event fee**:
+What the host pays the venue for an **Event**, recorded by an admin and seen only by admins. Not paid through the plugin.
+_Avoid_: Event price, cost, rental
 
 **Event category**:
 A label that groups **Events** for filtering, such as Workshops or Talks.
@@ -51,6 +59,10 @@ The Persons one **Guest** buys for one **Event date** in one go.
 _Avoid_: Order, event booking, registration
 
 ## Paying
+
+**Payment method**:
+How a **Guest** pays a booking or purchase: GCash or Bank transfer. The Guest picks one on the pay step, which then shows only that method's details, and it is kept on the booking.
+_Avoid_: Payment option, channel, mode
 
 **Promo code**:
 A code a Guest types to lower the price, either a percentage off or a fixed amount off.

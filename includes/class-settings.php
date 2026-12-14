@@ -20,6 +20,8 @@ class MCERB_Settings {
             'bank_name'         => '',
             'bank_account_name' => '',
             'bank_account_no'   => '',
+            'gcash_qr_id'       => 0,
+            'bank_qr_id'        => 0,
         ];
     }
 
@@ -45,6 +47,9 @@ class MCERB_Settings {
         $out['hold_hours'] = max(1, $out['hold_hours']);
         $out['ahead_days'] = max(1, $out['ahead_days']);
         $out['max_persons'] = max(1, $out['max_persons']);
+        foreach (['gcash_qr_id', 'bank_qr_id'] as $k) {
+            $out[$k] = wp_attachment_is_image($out[$k]) ? $out[$k] : 0;
+        }
         return $out;
     }
 
@@ -75,7 +80,33 @@ class MCERB_Settings {
         $f('bank_name', __('Bank', 'mcerb'));
         $f('bank_account_name', __('Bank account name', 'mcerb'));
         $f('bank_account_no', __('Bank account number', 'mcerb'));
+        wp_enqueue_media();
+        foreach (['gcash_qr_id' => __('GCash QR code', 'mcerb'), 'bank_qr_id' => __('Bank QR code', 'mcerb')] as $key => $label) {
+            $img = $s[$key] ? wp_get_attachment_image_url((int) $s[$key], 'medium') : '';
+            printf('<tr><th scope="row">%1$s</th><td class="mcerb-qr-pick"><input type="hidden" name="%2$s[%3$s]" value="%4$d"><img src="%5$s" alt="" style="display:%6$s;max-width:180px;height:auto;margin-bottom:8px"><br><button type="button" class="button mcerb-qr-choose">%7$s</button> <button type="button" class="button-link mcerb-qr-remove" style="display:%6$s">%8$s</button><p class="description">%9$s</p></td></tr>',
+                esc_html($label), esc_attr(self::OPTION), esc_attr($key), (int) $s[$key], esc_url((string) $img), $img ? 'inline-block' : 'none',
+                esc_html__('Choose QR image', 'mcerb'), esc_html__('Remove', 'mcerb'), esc_html__('Guests see it on the pay page and can save it to scan in their app.', 'mcerb'));
+        }
         echo '</table>';
+        ?>
+        <script>
+        window.addEventListener('load', function () {
+          document.querySelectorAll('.mcerb-qr-pick').forEach(function (cell) {
+            var input = cell.querySelector('input'), img = cell.querySelector('img'), rm = cell.querySelector('.mcerb-qr-remove'), frame;
+            cell.querySelector('.mcerb-qr-choose').addEventListener('click', function () {
+              frame = frame || wp.media({ title: <?php echo wp_json_encode(__('Choose QR image', 'mcerb')); ?>, library: { type: 'image' }, multiple: false });
+              frame.off('select').on('select', function () {
+                var a = frame.state().get('selection').first().toJSON();
+                input.value = a.id; img.src = (a.sizes && a.sizes.medium ? a.sizes.medium : a).url;
+                img.style.display = rm.style.display = 'inline-block';
+              });
+              frame.open();
+            });
+            rm.addEventListener('click', function () { input.value = 0; img.style.display = rm.style.display = 'none'; });
+          });
+        });
+        </script>
+        <?php
         submit_button();
         echo '</form></div>';
     }

@@ -51,6 +51,17 @@ class MCERB_Frontend {
         return add_query_arg('mcerb_pay', $token, $base);
     }
 
+    /** A payment QR code with a Save link, so a Guest on a phone can scan it from their own gallery. */
+    private static function qr(int $id, string $what): string {
+        $full = $id ? wp_get_attachment_image_url($id, 'full') : '';
+        if (!$full) {
+            return '';
+        }
+        $alt = sprintf(__('%s QR code', 'mcerb'), $what);
+        return sprintf('<div class="mcerb-qr"><img src="%1$s" alt="%2$s" width="200" height="200" loading="lazy"><a class="mcerb-copy" href="%3$s" download>%4$s</a></div>',
+            esc_url((string) wp_get_attachment_image_url($id, 'medium')), esc_attr($alt), esc_url($full), esc_html__('Save QR', 'mcerb'));
+    }
+
     public static function money(float $amount): string {
         return MCERB_Settings::get('currency') . number_format_i18n($amount, floor($amount) == $amount ? 0 : 2);
     }
@@ -103,17 +114,17 @@ class MCERB_Frontend {
             <?php if ($b['status'] === 'pending' && !$b['receipt_file']) : ?>
               <h2 class="mcerb-h"><?php esc_html_e('Send your payment', 'mcerb'); ?></h2>
               <p class="mcerb-lede"><?php printf(esc_html__('Pay the exact total, then upload the receipt. We hold your booking until %s.', 'mcerb'), esc_html(wp_date('D, M j, g:i A', MCERB_Bookings::ts($b['hold_until'])))); ?></p>
-              <?php if ($s['gcash_number']) : ?>
-                <div class="mcerb-card"><h3>GCash</h3><dl>
+              <?php if ($s['gcash_number'] || $s['gcash_qr_id']) : ?>
+                <div class="mcerb-card"><h3>GCash</h3><?php if ($s['gcash_number']) : ?><dl>
                   <dt><?php esc_html_e('Account name', 'mcerb'); ?></dt><dd><?php echo esc_html($s['gcash_name']); ?></dd>
                   <dt><?php esc_html_e('GCash number', 'mcerb'); ?></dt><dd><span><?php echo esc_html($s['gcash_number']); ?></span> <button type="button" class="mcerb-copy" data-copy="<?php echo esc_attr($s['gcash_number']); ?>"><?php esc_html_e('Copy', 'mcerb'); ?></button></dd>
-                </dl></div>
-              <?php endif; if ($s['bank_account_no']) : ?>
-                <div class="mcerb-card"><h3><?php esc_html_e('Bank transfer', 'mcerb'); ?></h3><dl>
+                </dl><?php endif; ?><?php echo self::qr((int) $s['gcash_qr_id'], 'GCash'); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?></div>
+              <?php endif; if ($s['bank_account_no'] || $s['bank_qr_id']) : ?>
+                <div class="mcerb-card"><h3><?php esc_html_e('Bank transfer', 'mcerb'); ?></h3><?php if ($s['bank_account_no']) : ?><dl>
                   <dt><?php esc_html_e('Bank', 'mcerb'); ?></dt><dd><?php echo esc_html($s['bank_name']); ?></dd>
                   <dt><?php esc_html_e('Account name', 'mcerb'); ?></dt><dd><?php echo esc_html($s['bank_account_name']); ?></dd>
                   <dt><?php esc_html_e('Account number', 'mcerb'); ?></dt><dd><span><?php echo esc_html($s['bank_account_no']); ?></span> <button type="button" class="mcerb-copy" data-copy="<?php echo esc_attr($s['bank_account_no']); ?>"><?php esc_html_e('Copy', 'mcerb'); ?></button></dd>
-                </dl></div>
+                </dl><?php endif; ?><?php echo self::qr((int) $s['bank_qr_id'], __('Bank', 'mcerb')); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?></div>
               <?php endif; ?>
               <div class="mcerb-card"><h3><?php esc_html_e('Put this in the transfer note', 'mcerb'); ?></h3>
                 <p class="mcerb-ref"><span><?php echo esc_html($b['ref']); ?></span> <button type="button" class="mcerb-copy" data-copy="<?php echo esc_attr($b['ref']); ?>"><?php esc_html_e('Copy', 'mcerb'); ?></button></p></div>

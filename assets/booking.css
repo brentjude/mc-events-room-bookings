@@ -80,6 +80,10 @@
 .mcerb.mcerb .mcerb-summary { position: sticky; top: 24px; }
 .mcerb.mcerb .mcerb-total { font-size: 1.2em; }
 
+.mcerb.mcerb .mcerb-qr { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
+.mcerb.mcerb .mcerb-qr img { width: 160px; height: auto; border: 1px solid var(--mcerb-line); border-radius: var(--mcerb-radius); background: #fff; }
+.mcerb.mcerb .mcerb-qr .mcerb-copy { display: inline-flex; align-items: center; margin-left: 0; text-decoration: none; }
+
 /* Events: Next event, Events list, Event tickets */
 .mcerb.mcerb-events, .mcerb.mcerb-next { max-width: none; }
 .mcerb.mcerb-tickets { max-width: 960px; }

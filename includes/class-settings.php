@@ -28,6 +28,28 @@ class MCERB_Settings {
             'from_email'        => '',
             'mail_admin_new'    => 1,
             'mail_guest_new'    => 1,
+            'mail_guest_booked' => 1,
+            'mail_guest_confirmed' => 1,
+            'mail_guest_declined'  => 1,
+        ] + self::texts();
+    }
+
+    /** The Booking emails' editable parts, as first written. {name}, {what} and {ref} are filled in when sent. */
+    public static function texts(): array {
+        $hi = __('Hi {name},', 'mcerb') . "\n\n";
+        return [
+            't_received_subject'  => __('We got your booking: {ref}', 'mcerb'),
+            't_received_msg'      => $hi . __('We got your booking for {what}.', 'mcerb'),
+            't_received_note'     => '',
+            't_booked_subject'    => __('You\'re booked: {ref}', 'mcerb'),
+            't_booked_msg'        => $hi . __('You\'re booked for {what}. There\'s nothing to pay.', 'mcerb'),
+            't_booked_note'       => '',
+            't_confirmed_subject' => __('Booking confirmed: {ref}', 'mcerb'),
+            't_confirmed_msg'     => $hi . __('We got your payment. You\'re booked for {what}.', 'mcerb'),
+            't_confirmed_note'    => '',
+            't_declined_subject'  => __('Booking declined: {ref}', 'mcerb'),
+            't_declined_msg'      => $hi . __('We couldn\'t confirm your booking for {what}, so its place is free again. Message us if you have questions.', 'mcerb'),
+            't_declined_note'     => '',
         ];
     }
 
@@ -61,6 +83,11 @@ class MCERB_Settings {
         $now = self::get(); // each tab sends only its own fields; the rest keep their saved values
         foreach (self::defaults() as $k => $v) {
             $val = $in[$k] ?? $now[$k];
+            if (strpos($k, 't_') === 0) { // email text: lines kept; an empty subject or message goes back to the first wording
+                $val = str_replace("\r", '', preg_match('/_(msg|note)$/', $k) ? sanitize_textarea_field((string) $val) : sanitize_text_field((string) $val));
+                $out[$k] = trim($val) === '' ? $v : $val;
+                continue;
+            }
             $out[$k] = is_int($v) ? max(0, (int) $val) : sanitize_text_field((string) $val);
         }
         $out['ref_prefix'] = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $out['ref_prefix'])) ?: 'BK';
@@ -98,6 +125,14 @@ class MCERB_Settings {
                 $k === $tab ? ' nav-tab-active' : '', $k === $tab ? ' aria-current="page"' : '', esc_html($label));
         }
         echo '</nav>';
+        if ($tab === 'notifications') {
+            $test = isset($_GET['mcerb_test']) ? sanitize_key($_GET['mcerb_test']) : '';
+            if ($test) {
+                printf('<div class="notice notice-%s"><p>%s</p></div>', $test === 'sent' ? 'success' : 'warning', esc_html($test === 'sent'
+                    ? sprintf(__('Sent 4 test emails to %s. If they don\'t arrive, check your SMTP plugin\'s email log.', 'mcerb'), implode(', ', self::admin_emails()))
+                    : __('There\'s no booking yet to fill the test emails with. Make one booking first.', 'mcerb')));
+            }
+        }
         if ($tab === 'general') :
         echo '<table class="form-table">';
         $f('ref_prefix', __('Reference prefix', 'mcerb'), 'text', __('Room bookings get references like PREFIX-R-0001, Event purchases PREFIX-E-0001.', 'mcerb'));
@@ -155,14 +190,49 @@ class MCERB_Settings {
         $f('notify_to', __('Send admin emails to', 'mcerb'), 'text', sprintf(__('One or more addresses, separated by commas. Empty: %s', 'mcerb'), get_option('admin_email')));
         $f('from_name', __('Sender name', 'mcerb'), 'text', sprintf(__('Empty: %s', 'mcerb'), get_bloginfo('name')));
         $f('from_email', __('Sender address', 'mcerb'), 'email', __('Empty: WordPress\'s own sender. Use an address your SMTP plugin is allowed to send from.', 'mcerb'));
-        foreach (['mail_admin_new' => [__('New booking or purchase', 'mcerb'), __('To the admin addresses, with a link to Waiting for payment.', 'mcerb')],
-                  'mail_guest_new' => [__('We got your booking', 'mcerb'), __('To the Guest, with the Reference, total, pay link and Hold time.', 'mcerb')]] as $key => $m) {
-            printf('<tr><th scope="row">%1$s</th><td><input type="hidden" name="%2$s[%3$s]" value="0"><label><input type="checkbox" name="%2$s[%3$s]" value="1" %4$s> %5$s</label></td></tr>',
-                esc_html($m[0]), esc_attr(self::OPTION), esc_attr($key), checked((int) $s[$key], 1, false), esc_html($m[1]));
-        }
+        printf('<tr><th scope="row">%1$s</th><td><input type="hidden" name="%2$s[mail_admin_new]" value="0"><label><input type="checkbox" name="%2$s[mail_admin_new]" value="1" %3$s> %4$s</label></td></tr>',
+            esc_html__('New booking or purchase', 'mcerb'), esc_attr(self::OPTION), checked((int) $s['mail_admin_new'], 1, false), esc_html__('To the admin addresses, with a link to Waiting for payment.', 'mcerb'));
         echo '</table><p class="description">' . esc_html__('Emails go out through WordPress, so an SMTP plugin (such as FluentSMTP) on the site carries them.', 'mcerb') . '</p>';
+        echo '<h2>' . esc_html__('Emails to the Guest', 'mcerb') . '</h2><p>' . esc_html__('Edit the subject, the message at the top and the note at the bottom. The Reference, date and time, total, pay link and My bookings link are added for you. Type {name}, {what} or {ref} to fill in the Guest\'s name, what they booked, and the Reference.', 'mcerb') . '</p>';
+        $first = self::texts();
+        $emails = [
+            'received'  => [__('Booking received', 'mcerb'), __('When a Guest books and has to pay. Adds the total, the pay link and the Hold time.', 'mcerb')],
+            'booked'    => [__('You\'re booked (nothing to pay)', 'mcerb'), __('When a Guest books something free. It\'s confirmed at once.', 'mcerb')],
+            'confirmed' => [__('Booking confirmed', 'mcerb'), __('When you click Confirm on a booking waiting for payment.', 'mcerb')],
+            'declined'  => [__('Booking declined', 'mcerb'), __('When you click Decline. The reason you type, if any, goes under the message.', 'mcerb')],
+        ];
+        foreach ($emails as $k => $m) {
+            $sw = MCERB_Emails::SWITCHES[$k];
+            $name = function ($part) use ($k) { return esc_attr(self::OPTION . '[t_' . $k . '_' . $part . ']'); };
+            printf('<div class="mcerb-mail" data-first="%s"><h3>%s</h3><table class="form-table">', esc_attr(wp_json_encode(['subject' => $first['t_' . $k . '_subject'], 'msg' => $first['t_' . $k . '_msg'], 'note' => ''])), esc_html($m[0]));
+            printf('<tr><th scope="row">%1$s</th><td><input type="hidden" name="%2$s[%3$s]" value="0"><label><input type="checkbox" name="%2$s[%3$s]" value="1" %4$s> %5$s</label></td></tr>',
+                esc_html__('Send it', 'mcerb'), esc_attr(self::OPTION), esc_attr($sw), checked((int) $s[$sw], 1, false), esc_html($m[1]));
+            printf('<tr><th scope="row"><label for="mcerb-%1$s-subject">%2$s</label></th><td><input id="mcerb-%1$s-subject" data-part="subject" name="%3$s" type="text" value="%4$s" class="large-text"></td></tr>',
+                esc_attr($k), esc_html__('Subject', 'mcerb'), $name('subject'), esc_attr($s['t_' . $k . '_subject']));
+            printf('<tr><th scope="row"><label for="mcerb-%1$s-msg">%2$s</label></th><td><textarea id="mcerb-%1$s-msg" data-part="msg" name="%3$s" rows="4" class="large-text">%4$s</textarea></td></tr>',
+                esc_attr($k), esc_html__('Message', 'mcerb'), $name('msg'), esc_textarea($s['t_' . $k . '_msg']));
+            printf('<tr><th scope="row"><label for="mcerb-%1$s-note">%2$s</label></th><td><textarea id="mcerb-%1$s-note" data-part="note" name="%3$s" rows="2" class="large-text" placeholder="%4$s">%5$s</textarea><p><button type="button" class="button-link mcerb-reset">%6$s</button></p></td></tr></table></div>',
+                esc_attr($k), esc_html__('Note', 'mcerb'), $name('note'), esc_attr__('Optional, for example: Please arrive 10 minutes early.', 'mcerb'), esc_textarea($s['t_' . $k . '_note']), esc_html__('Reset to the original wording', 'mcerb'));
+        }
+        ?>
+        <script>
+        document.querySelectorAll('.mcerb-mail').forEach(function (box) {
+          box.querySelector('.mcerb-reset').addEventListener('click', function () {
+            var first = JSON.parse(box.dataset.first);
+            box.querySelectorAll('[data-part]').forEach(function (el) { el.value = first[el.dataset.part]; });
+          });
+        });
+        </script>
+        <?php
         endif;
         submit_button();
-        echo '</form></div>';
+        echo '</form>';
+        if ($tab === 'notifications') {
+            printf('<form method="post" action="%s"><input type="hidden" name="action" value="mcerb_test_mail">%s<h2>%s</h2><p>%s</p><p><button class="button">%s</button></p></form>',
+                esc_url(admin_url('admin-post.php')), wp_nonce_field('mcerb_test_mail', '_wpnonce', true, false), esc_html__('Test the emails', 'mcerb'),
+                esc_html(sprintf(__('Sends each Guest email, as saved, about the newest booking, to %s. Save your changes first.', 'mcerb'), implode(', ', self::admin_emails()))),
+                esc_html__('Send a test to me', 'mcerb'));
+        }
+        echo '</div>';
     }
 }

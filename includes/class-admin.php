@@ -90,12 +90,12 @@ class MCERB_Admin {
             $id = (int) $r['id'];
             $start = MCERB_Bookings::ts($r['starts_at']);
             $end = MCERB_Bookings::ts($r['ends_at']);
-            $post = function ($action, $fields, $label, $class, $confirm = '') use ($id) {
+            $post = function ($action, $fields, $label, $class, $confirm = '', $extra = '') use ($id) {
                 $hidden = '';
                 foreach ($fields as $k => $v) {
                     $hidden .= sprintf('<input type="hidden" name="%s" value="%s">', esc_attr($k), esc_attr($v));
                 }
-                return sprintf('<form method="post" action="%s" %s>%s<input type="hidden" name="action" value="%s"><input type="hidden" name="id" value="%d">%s<button class="%s">%s</button></form> ',
+                return sprintf('<form method="post" action="%s" %s>%s<input type="hidden" name="action" value="%s"><input type="hidden" name="id" value="%d">%s' . $extra . '<button class="%s">%s</button></form> ',
                     esc_url(admin_url('admin-post.php')), $confirm ? 'class="mcerb-del" onsubmit="return confirm(' . esc_attr(wp_json_encode($confirm)) . ')"' : 'style="display:inline"',
                     wp_nonce_field($action . '_' . $id, '_wpnonce', true, false), esc_attr($action), $id, $hidden, esc_attr($class), esc_html($label));
             };
@@ -110,7 +110,9 @@ class MCERB_Admin {
             }
             $actions = '';
             if ($r['status'] === 'pending') {
-                $actions .= $post('mcerb_decide', ['status' => 'confirmed'], __('Confirm', 'mcerb'), 'button button-primary') . $post('mcerb_decide', ['status' => 'declined'], __('Decline', 'mcerb'), 'button');
+                $actions .= $post('mcerb_decide', ['status' => 'confirmed'], __('Confirm', 'mcerb'), 'button button-primary') . '<details class="mcerb-decline"><summary>' . esc_html__('Decline', 'mcerb') . '</summary>'
+                    . $post('mcerb_decide', ['status' => 'declined'], __('Decline and email the Guest', 'mcerb'), 'button', '', sprintf('<label>%s<input type="text" name="reason" maxlength="300" placeholder="%s"></label>', esc_html__('Reason (optional)', 'mcerb'), esc_attr__('The receipt shows the wrong amount', 'mcerb')))
+                    . '</details>';
             }
             $actions .= $post('mcerb_delete', [], __('Delete', 'mcerb'), '', sprintf(__('Delete %s for good? No email is sent. This can\'t be undone.', 'mcerb'), $r['ref']));
             printf('<tr><td><strong>%s</strong></td><td>%s<br>%s<br><a href="mailto:%s">%s</a></td><td>%s</td><td>%s<br>%s to %s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
@@ -125,7 +127,7 @@ class MCERB_Admin {
         if ($pages > 1) {
             echo '<div class="tablenav"><div class="tablenav-pages">' . paginate_links(['base' => add_query_arg('paged', '%#%'), 'format' => '', 'current' => $page, 'total' => $pages]) . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
         }
-        echo '<style>.mcerb-st{display:inline-block;padding:2px 8px;border-radius:10px;font-weight:600;font-size:12px;background:#f0f0f1}.mcerb-st-pending{background:#fcf0d0;color:#6b4a00}.mcerb-st-confirmed{background:#d8f0dc;color:#14532d}.mcerb-st-declined,.mcerb-st-expired,.mcerb-st-cancelled{background:#f0f0f1;color:#50575e}.mcerb-bookings td{vertical-align:top}.mcerb-bookings td:first-child{white-space:nowrap}.mcerb-bookings .mcerb-del{display:block;margin-top:6px}.mcerb-bookings .mcerb-del button{padding:0;border:0;background:none;color:#b32d2e;text-decoration:underline;cursor:pointer;min-height:0}</style></div>';
+        echo '<style>.mcerb-st{display:inline-block;padding:2px 8px;border-radius:10px;font-weight:600;font-size:12px;background:#f0f0f1}.mcerb-st-pending{background:#fcf0d0;color:#6b4a00}.mcerb-st-confirmed{background:#d8f0dc;color:#14532d}.mcerb-st-declined,.mcerb-st-expired,.mcerb-st-cancelled{background:#f0f0f1;color:#50575e}.mcerb-bookings td{vertical-align:top}.mcerb-bookings td:first-child{white-space:nowrap}.mcerb-bookings .mcerb-del{display:block;margin-top:6px}.mcerb-decline{display:inline-block;vertical-align:top}.mcerb-decline summary{display:inline-block;cursor:pointer;color:#2271b1;text-decoration:underline;padding:4px 0}.mcerb-decline[open] form{display:block!important;margin-top:6px}.mcerb-decline label{display:block;margin-bottom:6px}.mcerb-decline input[type=text]{display:block;width:100%;max-width:240px}.mcerb-bookings .mcerb-del button{padding:0;border:0;background:none;color:#b32d2e;text-decoration:underline;cursor:pointer;min-height:0}</style></div>';
     }
 
     public static function decide() {
@@ -134,7 +136,7 @@ class MCERB_Admin {
         if (!current_user_can('mcerb_manage') || !check_admin_referer('mcerb_decide_' . $id)) {
             wp_die(esc_html__('You can\'t do that.', 'mcerb'), '', ['response' => 403]);
         }
-        $ok = MCERB_Bookings::decide($id, $status);
+        $ok = MCERB_Bookings::decide($id, $status, $status === 'declined' ? sanitize_text_field(wp_unslash($_POST['reason'] ?? '')) : '');
         wp_safe_redirect(add_query_arg('mcerb_done', $ok ? $status : 'failed', wp_get_referer() ?: admin_url('admin.php?page=mcerb')));
         exit;
     }

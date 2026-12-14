@@ -2,66 +2,112 @@
 defined('ABSPATH') || exit;
 
 /**
- * The first two emails: "New booking or purchase" to the admin addresses and "We got your booking" to the Guest.
- * Sent with wp_mail, so an SMTP plugin on the site carries them. Each can be switched off in Settings > Notifications.
+ * "New booking" to the admin addresses, and the Booking emails to the Guest: received (or "You're booked" when
+ * there's nothing to pay), confirmed and declined. The venue edits each Booking email's subject, message and note
+ * in Settings > Notifications; the booking details are always filled in here. Sent with wp_mail, so an SMTP plugin carries them.
  */
 class MCERB_Emails {
 
+    const SWITCHES = ['received' => 'mail_guest_new', 'booked' => 'mail_guest_booked', 'confirmed' => 'mail_guest_confirmed', 'declined' => 'mail_guest_declined'];
+
     public static function init() {
         add_action('mcerb_created', [__CLASS__, 'created']);
+        add_action('mcerb_decided', [__CLASS__, 'decided'], 10, 2);
+        add_action('admin_post_mcerb_test_mail', [__CLASS__, 'test']);
     }
 
     public static function created(array $b) {
-        $what = self::what($b);
-        $when = wp_date('D, M j, Y', MCERB_Bookings::ts($b['starts_at'])) . ', ' . MCERB_Rest::time_label(MCERB_Bookings::ts($b['starts_at']))
-            . ' ' . __('to', 'mcerb') . ' ' . MCERB_Rest::time_label(MCERB_Bookings::ts($b['ends_at']));
-        $total = MCERB_Frontend::money((float) $b['amount']);
-        $site = wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
         $paid = $b['status'] === 'confirmed';
-
         if (MCERB_Settings::get('mail_admin_new')) {
             $lines = [
-                sprintf(__('%1$s booked %2$s.', 'mcerb'), $b['guest_name'], $what),
+                sprintf(__('%1$s booked %2$s.', 'mcerb'), $b['guest_name'], self::what($b)),
                 '',
                 __('Reference', 'mcerb') . ': ' . $b['ref'],
-                __('When', 'mcerb') . ': ' . $when,
-                __('Total', 'mcerb') . ': ' . $total . ($paid ? ' (' . __('nothing to pay, confirmed', 'mcerb') . ')' : ''),
+                __('When', 'mcerb') . ': ' . self::when($b),
+                __('Total', 'mcerb') . ': ' . MCERB_Frontend::money((float) $b['amount']) . ($paid ? ' (' . __('nothing to pay, confirmed', 'mcerb') . ')' : ''),
                 __('Guest', 'mcerb') . ': ' . $b['guest_name'] . ', ' . $b['guest_phone'] . ', ' . $b['guest_email'],
             ];
             if (!$paid) {
                 $lines[] = '';
                 $lines[] = __('Waiting for payment', 'mcerb') . ': ' . admin_url('admin.php?page=mcerb');
             }
-            self::send(MCERB_Settings::admin_emails(), sprintf(__('[%1$s] New booking %2$s', 'mcerb'), $site, $b['ref']), $lines, $b['guest_email']);
+            self::send(MCERB_Settings::admin_emails(), sprintf(__('[%1$s] New booking %2$s', 'mcerb'), self::site(), $b['ref']), $lines, $b['guest_email']);
         }
+        self::to_guest($paid ? 'booked' : 'received', $b);
+    }
 
-        if (MCERB_Settings::get('mail_guest_new')) {
-            $lines = [
-                sprintf(__('Hi %s,', 'mcerb'), $b['guest_name']),
-                '',
-                $paid ? sprintf(__('You\'re booked for %s. There\'s nothing to pay.', 'mcerb'), $what)
-                      : sprintf(__('We got your booking for %s.', 'mcerb'), $what),
-                '',
-                __('Reference', 'mcerb') . ': ' . $b['ref'],
-                __('When', 'mcerb') . ': ' . $when,
-                __('Total', 'mcerb') . ': ' . $total,
-            ];
-            if (!$paid) {
-                $lines[] = '';
-                $lines[] = sprintf(__('Pay the total and send your receipt by %s, or the place is let go:', 'mcerb'), wp_date('D, M j, g:i A', MCERB_Bookings::ts($b['hold_until'])));
-                $lines[] = MCERB_Frontend::pay_url($b['token'], $b['kind']);
-                $lines[] = '';
-                $lines[] = __('Put the Reference in the transfer note.', 'mcerb');
-            }
-            if (MCERB_Account::page_id()) {
-                $lines[] = '';
-                $lines[] = __('See all your bookings in one place: log in, or create an account with this email, at', 'mcerb');
-                $lines[] = MCERB_Account::page_url();
-            }
-            $lines[] = '';
-            $lines[] = $site;
-            self::send([$b['guest_email']], $paid ? sprintf(__('You\'re booked: %s', 'mcerb'), $b['ref']) : sprintf(__('We got your booking: %s', 'mcerb'), $b['ref']), $lines);
+    /** After an admin confirms or declines; $reason is the optional note typed with Decline. */
+    public static function decided(array $b, string $reason = '') {
+        self::to_guest($b['status'] === 'confirmed' ? 'confirmed' : 'declined', $b, $reason);
+    }
+
+    private static function to_guest(string $k, array $b, string $reason = '') {
+        if (MCERB_Settings::get(self::SWITCHES[$k])) {
+            [$subject, $lines] = self::guest($k, $b, $reason);
+            self::send([$b['guest_email']], $subject, $lines);
         }
+    }
+
+    /** [subject, lines] of one Booking email: the venue's message, the details, the venue's note. */
+    public static function guest(string $k, array $b, string $reason = ''): array {
+        $map = ['{name}' => $b['guest_name'], '{what}' => self::what($b), '{ref}' => $b['ref']];
+        $t = function ($part) use ($k, $map) {
+            return trim(strtr((string) MCERB_Settings::get('t_' . $k . '_' . $part), $map));
+        };
+        $lines = explode("\n", $t('msg'));
+        if ($reason !== '') {
+            $lines[] = '';
+            $lines[] = __('Reason', 'mcerb') . ': ' . $reason;
+        }
+        $lines[] = '';
+        $lines[] = __('Reference', 'mcerb') . ': ' . $b['ref'];
+        $lines[] = __('When', 'mcerb') . ': ' . self::when($b);
+        $lines[] = ($k === 'confirmed' ? __('Paid', 'mcerb') : __('Total', 'mcerb')) . ': ' . MCERB_Frontend::money((float) $b['amount']);
+        if ($k === 'received') {
+            $lines[] = '';
+            $lines[] = sprintf(__('Pay the total and send your receipt by %s, or the place is let go:', 'mcerb'), wp_date('D, M j, g:i A', MCERB_Bookings::ts($b['hold_until'])));
+            $lines[] = MCERB_Frontend::pay_url($b['token'], $b['kind']);
+            $lines[] = '';
+            $lines[] = __('Put the Reference in the transfer note.', 'mcerb');
+        }
+        if ($k !== 'declined' && MCERB_Account::page_id()) {
+            $lines[] = '';
+            $lines[] = __('See all your bookings in one place: log in, or create an account with this email, at', 'mcerb');
+            $lines[] = MCERB_Account::page_url();
+        }
+        if (($note = $t('note')) !== '') {
+            $lines[] = '';
+            $lines = array_merge($lines, explode("\n", $note));
+        }
+        $lines[] = '';
+        $lines[] = self::site();
+        return [$t('subject'), $lines];
+    }
+
+    /** Settings > Notifications "Send a test to me": each Guest email, as saved, about the newest booking, to the admin addresses. */
+    public static function test() {
+        if (!current_user_can('manage_options') || !check_admin_referer('mcerb_test_mail')) {
+            wp_die(esc_html__('You can\'t do that.', 'mcerb'), '', ['response' => 403]);
+        }
+        global $wpdb;
+        $b = $wpdb->get_row('SELECT * FROM ' . MCERB_Schema::bookings_table() . ' ORDER BY id DESC LIMIT 1', ARRAY_A);
+        if ($b) {
+            foreach (array_keys(self::SWITCHES) as $k) {
+                [$subject, $lines] = self::guest($k, $b, $k === 'declined' ? __('Your reason shows here when you type one.', 'mcerb') : '');
+                self::send(MCERB_Settings::admin_emails(), '[' . __('Test', 'mcerb') . '] ' . $subject, $lines);
+            }
+        }
+        wp_safe_redirect(admin_url('admin.php?page=mcerb-settings&tab=notifications&mcerb_test=' . ($b ? 'sent' : 'none')));
+        exit;
+    }
+
+    private static function when(array $b): string {
+        return wp_date('D, M j, Y', MCERB_Bookings::ts($b['starts_at'])) . ', ' . MCERB_Rest::time_label(MCERB_Bookings::ts($b['starts_at']))
+            . ' ' . __('to', 'mcerb') . ' ' . MCERB_Rest::time_label(MCERB_Bookings::ts($b['ends_at']));
+    }
+
+    private static function site(): string {
+        return wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
     }
 
     /** "Studio Room" or "2 Persons at Paint Your Mug" */

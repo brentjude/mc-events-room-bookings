@@ -108,9 +108,13 @@ _Avoid_: Customer account, member, profile, user (in Guest-facing text)
 The page where a Guest logs in, makes a **Guest account** or resets a password, and then sees their **Room bookings** and **Event purchases**, Upcoming and Past.
 _Avoid_: My account, dashboard, profile
 
-**Confirmed email**:
+**Verified email**:
 The email of a **Guest account** once the Guest has opened the link sent to it. Bookings made with that email before the account existed show in My bookings only after this; bookings made while logged in show at once.
-_Avoid_: Verified user, activated account
+_Avoid_: Confirmed email (that word belongs to bookings), activated account
+
+**Booking email**:
+An email to the **Guest** about one **Room booking** or **Event purchase**: Booking received (waiting for payment, or "You're booked" when there's nothing to pay), Booking confirmed, or Booking declined. The venue edits each one's subject, message and note; the booking details in it are always filled in by the plugin.
+_Avoid_: Notification, receipt, template
 
 **Venue staff**:
 A person at the venue who confirms or declines payments, adds **Blocks** and books for walk-ins, but can't change prices, Rooms or settings.

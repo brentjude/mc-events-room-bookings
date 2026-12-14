@@ -57,7 +57,7 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 ## Guests
 - No account is ever made for a Guest by a booking. The Guest email links to My bookings, where the Guest logs in or makes a Guest account themself (user, 2026-12-14, replaces the earlier "set your password" account).
 - Log in, Create account, Forgot password and Reset password all happen on the My bookings page, never on WordPress's own login screen; after logging in or making an account the Guest lands on My bookings (user, 2026-12-14).
-- A booking made while logged in belongs to that account. A booking made while logged out shows in the account with the same email only once that email is a Confirmed email, so nobody can see another person's bookings by typing their email (2026-12-14).
+- A booking made while logged in belongs to that account. A booking made while logged out shows in the account with the same email only once that email is a Verified email, so nobody can see another person's bookings by typing their email (2026-12-14).
 - Guest accounts are Subscribers: no admin bar, and wp-admin sends them back to My bookings. Create account has a hidden field for bots and a limit of 5 account or email requests an hour from one connection.
 - Logged-in Guests get the booking form filled in with their name, mobile and email.
 - A Guest's own cancel (only while waiting for payment) frees the Hours or places at once; the booking shows as Cancelled to the Guest and in the admin lists (user, 2026-12-14).
@@ -70,7 +70,8 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 - Settings is split into tabs: General (Reference prefix, Hold, pages), Payment (GCash, bank, QR codes), Notifications (admin recipients, defaulting to the site admin email; sender name and address; an on/off switch per email) (user, 2026-12-14).
 - First two emails, in 0.3.0: to the admin, "New booking or purchase" (Reference, Guest, what, total, link to Waiting for payment); to the Guest, "We got your booking" (Reference, total, pay link, Hold deadline). The rest come later (user, 2026-12-14).
 - Live sites send through an SMTP plugin such as FluentSMTP; tests catch the emails in code (user, 2026-12-14).
-- To the Guest: received (with payment details), confirmed, declined, Hold expired, reminder the day before.
+- Booking emails to the Guest, in 0.6.0: Booking received (or "You're booked" when there's nothing to pay), Booking confirmed, Booking declined. Each has an on/off switch and an editable subject, message and note in Settings > Notifications, with {name}, {what} and {ref}; the details (Reference, when, total, pay link, My bookings link) are always added by the plugin. Plain text. Decline has an optional reason that goes under the message. "Send a test to me" sends all four, as saved, to the admin addresses (user, 2026-12-14).
+- Later: Hold expired, reminder the day before.
 - To the admin: new booking or purchase, with the receipt attached.
 
 ## Admin
@@ -106,9 +107,10 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 2. **Blocks and Events** (done, 0.2.0): Events, Event dates (one by one or repeating weekly), Event categories, Ticket types with Persons, the cap and stock rules, Event purchases with the same pay step (a ₱0 purchase confirms straight away), Blocks, Events and Blocks holding Room time (an Event date that clashes with a Room booking doesn't block, and the admin is told which Reference), the Unavailable reasons Event and Blocked, Event dots on the month, the `[mcerb_next_event]`, `[mcerb_events]` and `[mcerb_tickets]` shortcodes and their Elementor widgets.
 3. **Event screen and Payment method** (done, 0.3.0): Private events, Event fee, the new Event edit screen (dates and Ticket types as rows with "+"), Payment method on the pay step, Settings in tabs with Notifications, the two first emails.
 4. **Admin Bookings and Calendar** (done, 0.4.0): the Bookings screen, Delete, the Calendar screen.
-5. **Guest accounts and Event addresses** (done, 0.5.0): My bookings with Log in, Create account, Forgot and Reset password, the Confirmed email link, Event addresses with redirects from the old links.
-6. Promo codes, Guest cancel, Credit, the booking form filled in for logged-in Guests.
-7. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
+5. **Guest accounts and Event addresses** (done, 0.5.0): My bookings with Log in, Create account, Forgot and Reset password, the Verified email link, Event addresses with redirects from the old links.
+6. **Booking emails** (done, 0.6.0): Booking confirmed and Booking declined (with an optional reason), and the editable Booking emails with a test send.
+7. Promo codes, Guest cancel, Credit, the booking form filled in for logged-in Guests.
+8. Emails (receipt attached, Hold expired, reminder), Venue staff role, walk-ins, CSV export.
 
 ## Running the tests
 - `php tests/availability-test.php`

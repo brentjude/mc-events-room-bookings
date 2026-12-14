@@ -308,7 +308,8 @@ class MCERB_Bookings {
         return (bool) $wpdb->delete(MCERB_Schema::bookings_table(), ['id' => $id]);
     }
 
-    public static function decide(int $id, string $status): bool {
+    /** Confirm or decline a pending booking; the Guest's email listens on mcerb_decided. */
+    public static function decide(int $id, string $status, string $reason = ''): bool {
         global $wpdb;
         $row = self::get($id);
         if (!$row || $row['status'] !== 'pending' || !in_array($status, ['confirmed', 'declined'], true)) {
@@ -317,6 +318,10 @@ class MCERB_Bookings {
         if ($status === 'declined') {
             $wpdb->delete(MCERB_Schema::units_table(), ['booking_id' => $id, 'owner_kind' => 'booking']);
         }
-        return (bool) $wpdb->update(MCERB_Schema::bookings_table(), ['status' => $status, 'updated_at' => self::utc(time())], ['id' => $id]);
+        if (!$wpdb->update(MCERB_Schema::bookings_table(), ['status' => $status, 'updated_at' => self::utc(time())], ['id' => $id])) {
+            return false;
+        }
+        do_action('mcerb_decided', self::get($id), $reason);
+        return true;
     }
 }

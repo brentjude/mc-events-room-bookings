@@ -1,0 +1,148 @@
+<?php
+defined('ABSPATH') || exit;
+
+/** The [mcerb_booking] shortcode: the booking calendar, or the pay step when the URL carries a pay token. */
+class MCERB_Frontend {
+
+    public static function init() {
+        add_action('wp_enqueue_scripts', [__CLASS__, 'register_assets']);
+        add_shortcode('mcerb_booking', [__CLASS__, 'render']);
+    }
+
+    public static function register_assets() {
+        wp_register_style('mcerb', MCERB_URL . 'assets/booking.css', [], MCERB_VERSION);
+        wp_register_script('mcerb-selection', MCERB_URL . 'assets/selection.js', [], MCERB_VERSION, true);
+        wp_register_script('mcerb', MCERB_URL . 'assets/booking.js', ['mcerb-selection'], MCERB_VERSION, true);
+        wp_localize_script('mcerb', 'MCERB', [
+            'rest'  => esc_url_raw(rest_url(MCERB_Rest::NS . '/')),
+            'nonce' => wp_create_nonce('wp_rest'),
+            'text'  => [
+                'pick_day'  => __('Pick a day', 'mcerb'),
+                'back'      => __('Back to the month', 'mcerb'),
+                'prev'      => __('Previous month', 'mcerb'),
+                'next'      => __('Next month', 'mcerb'),
+                'closed'    => __('Closed', 'mcerb'),
+                'full'      => __('Fully booked', 'mcerb'),
+                'no_hours'  => __('No hours to book on this day.', 'mcerb'),
+                'pick'      => __('Tap the hours you want. Tap an end hour again to remove it.', 'mcerb'),
+                'hour'      => __('hour', 'mcerb'),
+                'hours'     => __('hours', 'mcerb'),
+                'total'     => __('Total', 'mcerb'),
+                'continue'  => __('Continue to payment', 'mcerb'),
+                'sending'   => __('Booking...', 'mcerb'),
+                'error'     => __('Something went wrong. Try again.', 'mcerb'),
+                'min'       => __('Minimum %d hours', 'mcerb'),
+                'upload_ok' => __('Receipt received. We\'ll confirm your booking soon.', 'mcerb'),
+                'uploading' => __('Sending...', 'mcerb'),
+                'copied'    => __('Copied', 'mcerb'),
+                'weekdays'  => [__('Sun', 'mcerb'), __('Mon', 'mcerb'), __('Tue', 'mcerb'), __('Wed', 'mcerb'), __('Thu', 'mcerb'), __('Fri', 'mcerb'), __('Sat', 'mcerb')],
+            ],
+        ]);
+    }
+
+    public static function pay_url(string $token): string {
+        $page = (int) MCERB_Settings::get('book_page_id');
+        $base = $page ? get_permalink($page) : home_url('/');
+        return add_query_arg('mcerb_pay', $token, $base);
+    }
+
+    public static function money(float $amount): string {
+        return MCERB_Settings::get('currency') . number_format_i18n($amount, floor($amount) == $amount ? 0 : 2);
+    }
+
+    /** Shortcode and Elementor widget output. */
+    public static function render($atts = []): string {
+        if (!wp_style_is('mcerb', 'registered')) {
+            self::register_assets();
+        }
+        wp_enqueue_style('mcerb');
+        wp_enqueue_script('mcerb');
+        $token = isset($_GET['mcerb_pay']) ? sanitize_key(wp_unslash($_GET['mcerb_pay'])) : '';
+        if ($token) {
+            return self::pay_view($token);
+        }
+        $rooms = MCERB_Rooms::all();
+        if (!$rooms) {
+            return current_user_can('manage_options') ? '<p class="mcerb-note">' . esc_html__('Add a room under Bookings > Rooms first.', 'mcerb') . '</p>' : '';
+        }
+        $atts = shortcode_atts(['room' => 0], (array) $atts, 'mcerb_booking');
+        $room = (int) $atts['room'] ?: $rooms[0]['id'];
+        $date = isset($_GET['date']) ? sanitize_text_field(wp_unslash($_GET['date'])) : '';
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : '';
+        $list = array_map(function ($r) {
+            return ['id' => $r['id'], 'name' => $r['name'], 'seats' => $r['seats']];
+        }, $rooms);
+        ob_start(); ?>
+        <div class="mcerb mcerb-booking" data-room="<?php echo esc_attr($room); ?>" data-date="<?php echo esc_attr($date); ?>"
+             data-rooms="<?php echo esc_attr(wp_json_encode($list)); ?>">
+            <noscript><p><?php esc_html_e('Turn on JavaScript to book a room.', 'mcerb'); ?></p></noscript>
+        </div>
+        <?php
+        return ob_get_clean();
+    }
+
+    private static function pay_view(string $token): string {
+        $b = MCERB_Bookings::by_token($token);
+        if (!$b) {
+            return '<div class="mcerb"><p class="mcerb-note">' . esc_html__('We can\'t find that booking.', 'mcerb') . '</p></div>';
+        }
+        $s = MCERB_Settings::get();
+        $room = MCERB_Rooms::config((int) $b['room_id']);
+        $start = MCERB_Bookings::ts($b['starts_at']);
+        $end = MCERB_Bookings::ts($b['ends_at']);
+        $book_again = esc_url(remove_query_arg('mcerb_pay'));
+        ob_start(); ?>
+        <div class="mcerb mcerb-pay" data-token="<?php echo esc_attr($b['token']); ?>">
+          <div class="mcerb-pay-main">
+            <?php if ($b['status'] === 'pending' && !$b['receipt_file']) : ?>
+              <h2 class="mcerb-h"><?php esc_html_e('Send your payment', 'mcerb'); ?></h2>
+              <p class="mcerb-lede"><?php printf(esc_html__('Pay the exact total, then upload the receipt. We hold your booking until %s.', 'mcerb'), esc_html(wp_date('D, M j, g:i A', MCERB_Bookings::ts($b['hold_until'])))); ?></p>
+              <?php if ($s['gcash_number']) : ?>
+                <div class="mcerb-card"><h3>GCash</h3><dl>
+                  <dt><?php esc_html_e('Account name', 'mcerb'); ?></dt><dd><?php echo esc_html($s['gcash_name']); ?></dd>
+                  <dt><?php esc_html_e('GCash number', 'mcerb'); ?></dt><dd><span><?php echo esc_html($s['gcash_number']); ?></span> <button type="button" class="mcerb-copy" data-copy="<?php echo esc_attr($s['gcash_number']); ?>"><?php esc_html_e('Copy', 'mcerb'); ?></button></dd>
+                </dl></div>
+              <?php endif; if ($s['bank_account_no']) : ?>
+                <div class="mcerb-card"><h3><?php esc_html_e('Bank transfer', 'mcerb'); ?></h3><dl>
+                  <dt><?php esc_html_e('Bank', 'mcerb'); ?></dt><dd><?php echo esc_html($s['bank_name']); ?></dd>
+                  <dt><?php esc_html_e('Account name', 'mcerb'); ?></dt><dd><?php echo esc_html($s['bank_account_name']); ?></dd>
+                  <dt><?php esc_html_e('Account number', 'mcerb'); ?></dt><dd><span><?php echo esc_html($s['bank_account_no']); ?></span> <button type="button" class="mcerb-copy" data-copy="<?php echo esc_attr($s['bank_account_no']); ?>"><?php esc_html_e('Copy', 'mcerb'); ?></button></dd>
+                </dl></div>
+              <?php endif; ?>
+              <div class="mcerb-card"><h3><?php esc_html_e('Put this in the transfer note', 'mcerb'); ?></h3>
+                <p class="mcerb-ref"><span><?php echo esc_html($b['ref']); ?></span> <button type="button" class="mcerb-copy" data-copy="<?php echo esc_attr($b['ref']); ?>"><?php esc_html_e('Copy', 'mcerb'); ?></button></p></div>
+              <form class="mcerb-upload" novalidate>
+                <label for="mcerb-receipt"><?php esc_html_e('Upload your receipt', 'mcerb'); ?></label>
+                <p class="mcerb-help" id="mcerb-receipt-help"><?php esc_html_e('A screenshot or photo of the receipt: JPG, PNG or PDF, up to 5 MB.', 'mcerb'); ?></p>
+                <input id="mcerb-receipt" name="receipt" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" aria-describedby="mcerb-receipt-help mcerb-receipt-error" required>
+                <p class="mcerb-error" id="mcerb-receipt-error" role="alert"></p>
+                <button type="submit" class="mcerb-btn"><?php esc_html_e('I\'ve sent the payment', 'mcerb'); ?></button>
+              </form>
+            <?php elseif ($b['status'] === 'pending') : ?>
+              <h2 class="mcerb-h"><?php esc_html_e('Receipt received', 'mcerb'); ?></h2>
+              <p class="mcerb-lede"><?php esc_html_e('We\'ll check your payment and confirm your booking soon.', 'mcerb'); ?></p>
+            <?php elseif ($b['status'] === 'confirmed') : ?>
+              <h2 class="mcerb-h"><?php esc_html_e('You\'re booked', 'mcerb'); ?></h2>
+              <p class="mcerb-lede"><?php esc_html_e('Show this reference at the counter.', 'mcerb'); ?></p>
+            <?php else : ?>
+              <h2 class="mcerb-h"><?php echo esc_html($b['status'] === 'expired' ? __('This booking expired', 'mcerb') : __('This booking was declined', 'mcerb')); ?></h2>
+              <p class="mcerb-lede"><?php echo esc_html($b['status'] === 'expired' ? __('We didn\'t get a receipt in time, so the hours were released.', 'mcerb') : __('We couldn\'t match your payment. Contact us if you\'ve paid.', 'mcerb')); ?></p>
+              <p><a class="mcerb-btn" href="<?php echo $book_again; ?>"><?php esc_html_e('Book again', 'mcerb'); ?></a></p>
+            <?php endif; ?>
+          </div>
+          <aside class="mcerb-summary mcerb-card">
+            <h3><?php esc_html_e('Your booking', 'mcerb'); ?></h3>
+            <dl>
+              <dt><?php esc_html_e('Reference', 'mcerb'); ?></dt><dd><?php echo esc_html($b['ref']); ?></dd>
+              <dt><?php esc_html_e('Room', 'mcerb'); ?></dt><dd><?php echo esc_html($room['name']); ?></dd>
+              <dt><?php esc_html_e('Date', 'mcerb'); ?></dt><dd><?php echo esc_html(wp_date('D, M j, Y', $start)); ?></dd>
+              <dt><?php esc_html_e('Time', 'mcerb'); ?></dt><dd><?php echo esc_html(MCERB_Rest::time_label($start) . ' ' . __('to', 'mcerb') . ' ' . MCERB_Rest::time_label($end)); ?></dd>
+              <dt><?php esc_html_e('Total', 'mcerb'); ?></dt><dd class="mcerb-total"><?php echo esc_html(self::money((float) $b['amount'])); ?></dd>
+            </dl>
+            <?php if ($room['credit']) : ?><p class="mcerb-help"><?php esc_html_e('The full amount is credit: order up to the total in food and drinks during your booking.', 'mcerb'); ?></p><?php endif; ?>
+          </aside>
+        </div>
+        <?php
+        return ob_get_clean();
+    }
+}

@@ -86,3 +86,13 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 ## Not in this plan
 - Online payment gateways, SMS, refunds in the plugin.
 - A home-page events calendar.
+
+## Milestones
+1. **Room bookings, manual payment** (done, 0.1.0): Rooms, the availability engine, the calendar (month, day, Hour boxes, name, mobile, email), the pay step (payment details, Reference, receipt upload), the Waiting for payment list with Confirm and Decline, the Unavailable reasons Booked and Closed, the `[mcerb_booking]` shortcode and the Booking calendar Elementor widget.
+2. Blocks and Events: Events, Event dates (repeating), Event categories, Ticket types with Persons, Events blocking Rooms, the Events widgets.
+3. Promo codes, Guest accounts and My bookings, Credit.
+4. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
+
+## Running the tests
+- `php tests/availability-test.php`
+- `node tests/selection-test.js`

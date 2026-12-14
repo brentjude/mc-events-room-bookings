@@ -3,7 +3,7 @@ defined('ABSPATH') || exit;
 
 /** Tables, capability and the receipts folder. */
 class MCERB_Schema {
-    const DB_VERSION = '2';
+    const DB_VERSION = '3';
 
     public static function bookings_table(): string {
         global $wpdb;
@@ -68,6 +68,7 @@ class MCERB_Schema {
   persons smallint(5) unsigned NOT NULL DEFAULT 0,
   items text NULL,
   receipt_file varchar(190) NOT NULL DEFAULT '',
+  pay_method varchar(12) NOT NULL DEFAULT '',
   receipt_at datetime DEFAULT NULL,
   note text NULL,
   created_at datetime NOT NULL,

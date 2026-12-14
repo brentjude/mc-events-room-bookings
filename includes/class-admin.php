@@ -49,7 +49,7 @@ class MCERB_Admin {
                 esc_html($r['ref']),
                 esc_html($r['guest_name']), esc_html($r['guest_phone']), esc_attr($r['guest_email']), esc_html($r['guest_email']),
                 esc_html($r['kind'] === 'event' ? sprintf(__('%1$s, %2$d Persons', 'mcerb'), get_the_title((int) $r['event_id']), $r['persons']) : get_the_title((int) $r['room_id'])), esc_html(wp_date('D, M j', $start)), esc_html(MCERB_Rest::time_label($start)), esc_html(MCERB_Rest::time_label($end)),
-                esc_html(MCERB_Frontend::money((float) $r['amount'])),
+                esc_html(MCERB_Frontend::money((float) $r['amount'])) . ($r['pay_method'] ? '<br><span class="description">' . esc_html(MCERB_Settings::methods()[$r['pay_method']] ?? ($r['pay_method'] === 'gcash' ? 'GCash' : __('Bank transfer', 'mcerb'))) . '</span>' : ''),
                 $r['receipt_file'] ? '<a href="' . esc_url(MCERB_Receipts::url((int) $r['id'])) . '" target="_blank" rel="noopener">' . esc_html__('Open receipt', 'mcerb') . '</a>' : esc_html__('Not sent yet', 'mcerb'),
                 $r['receipt_file'] ? esc_html__('Until you decide', 'mcerb') : esc_html(wp_date('M j, g:i A', MCERB_Bookings::ts($r['hold_until']))),
                 $form('confirmed', __('Confirm', 'mcerb'), 'button-primary'), $form('declined', __('Decline', 'mcerb'), ''));

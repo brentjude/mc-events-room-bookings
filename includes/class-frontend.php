@@ -36,6 +36,7 @@ class MCERB_Frontend {
                 'uploading' => __('Sending...', 'mcerb'),
                 'copied'    => __('Copied', 'mcerb'),
                 'has_event' => __('has an event', 'mcerb'),
+                'pick_method' => __('Choose how you\'ll pay first.', 'mcerb'),
                 'person'    => __('Person', 'mcerb'),
                 'persons'   => __('Persons', 'mcerb'),
                 'free'      => __('Free', 'mcerb'),
@@ -114,13 +115,22 @@ class MCERB_Frontend {
             <?php if ($b['status'] === 'pending' && !$b['receipt_file']) : ?>
               <h2 class="mcerb-h"><?php esc_html_e('Send your payment', 'mcerb'); ?></h2>
               <p class="mcerb-lede"><?php printf(esc_html__('Pay the exact total, then upload the receipt. We hold your booking until %s.', 'mcerb'), esc_html(wp_date('D, M j, g:i A', MCERB_Bookings::ts($b['hold_until'])))); ?></p>
-              <?php if ($s['gcash_number'] || $s['gcash_qr_id']) : ?>
-                <div class="mcerb-card"><h3>GCash</h3><?php if ($s['gcash_number']) : ?><dl>
+              <?php $methods = MCERB_Settings::methods(); $chosen = $b['pay_method'] ?: (count($methods) === 1 ? key($methods) : ''); ?>
+              <?php if (count($methods) > 1) : ?>
+                <fieldset class="mcerb-methods"><legend class="mcerb-tk-step"><?php esc_html_e('Choose how you\'ll pay', 'mcerb'); ?></legend>
+                  <?php foreach ($methods as $key => $label) : ?>
+                    <label class="mcerb-method-pick"><input type="radio" name="mcerb_method" value="<?php echo esc_attr($key); ?>" <?php checked($chosen, $key); ?>> <span><?php echo esc_html($label); ?></span></label>
+                  <?php endforeach; ?>
+                  <p class="mcerb-error mcerb-method-error" role="alert"></p>
+                </fieldset>
+              <?php endif; ?>
+              <?php if (isset($methods['gcash'])) : ?>
+                <div class="mcerb-card mcerb-method" data-method="gcash"<?php echo $chosen === 'gcash' ? '' : ' hidden'; ?>><h3>GCash</h3><?php if ($s['gcash_number']) : ?><dl>
                   <dt><?php esc_html_e('Account name', 'mcerb'); ?></dt><dd><?php echo esc_html($s['gcash_name']); ?></dd>
                   <dt><?php esc_html_e('GCash number', 'mcerb'); ?></dt><dd><span><?php echo esc_html($s['gcash_number']); ?></span> <button type="button" class="mcerb-copy" data-copy="<?php echo esc_attr($s['gcash_number']); ?>"><?php esc_html_e('Copy', 'mcerb'); ?></button></dd>
                 </dl><?php endif; ?><?php echo self::qr((int) $s['gcash_qr_id'], 'GCash'); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?></div>
-              <?php endif; if ($s['bank_account_no'] || $s['bank_qr_id']) : ?>
-                <div class="mcerb-card"><h3><?php esc_html_e('Bank transfer', 'mcerb'); ?></h3><?php if ($s['bank_account_no']) : ?><dl>
+              <?php endif; if (isset($methods['bank'])) : ?>
+                <div class="mcerb-card mcerb-method" data-method="bank"<?php echo $chosen === 'bank' ? '' : ' hidden'; ?>><h3><?php esc_html_e('Bank transfer', 'mcerb'); ?></h3><?php if ($s['bank_account_no']) : ?><dl>
                   <dt><?php esc_html_e('Bank', 'mcerb'); ?></dt><dd><?php echo esc_html($s['bank_name']); ?></dd>
                   <dt><?php esc_html_e('Account name', 'mcerb'); ?></dt><dd><?php echo esc_html($s['bank_account_name']); ?></dd>
                   <dt><?php esc_html_e('Account number', 'mcerb'); ?></dt><dd><span><?php echo esc_html($s['bank_account_no']); ?></span> <button type="button" class="mcerb-copy" data-copy="<?php echo esc_attr($s['bank_account_no']); ?>"><?php esc_html_e('Copy', 'mcerb'); ?></button></dd>
@@ -128,7 +138,7 @@ class MCERB_Frontend {
               <?php endif; ?>
               <div class="mcerb-card"><h3><?php esc_html_e('Put this in the transfer note', 'mcerb'); ?></h3>
                 <p class="mcerb-ref"><span><?php echo esc_html($b['ref']); ?></span> <button type="button" class="mcerb-copy" data-copy="<?php echo esc_attr($b['ref']); ?>"><?php esc_html_e('Copy', 'mcerb'); ?></button></p></div>
-              <form class="mcerb-upload" novalidate>
+              <form class="mcerb-upload" novalidate data-method="<?php echo esc_attr($methods ? $chosen : 'none'); ?>">
                 <label for="mcerb-receipt"><?php esc_html_e('Upload your receipt', 'mcerb'); ?></label>
                 <p class="mcerb-help" id="mcerb-receipt-help"><?php esc_html_e('A screenshot or photo of the receipt: JPG, PNG or PDF, up to 5 MB.', 'mcerb'); ?></p>
                 <input id="mcerb-receipt" name="receipt" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" aria-describedby="mcerb-receipt-help mcerb-receipt-error" required>

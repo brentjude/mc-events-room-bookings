@@ -46,9 +46,9 @@ class MCERB_Bookings {
         $taken = [];
         foreach ($rows as $r) {
             $t = self::ts($r['unit_start']);
-            if ($r['owner_kind'] === 'event_date') {
+            if ($r['owner_kind'] === 'event_date' && !MCERB_Events::is_private((int) $r['event_id'])) {
                 $taken[$t] = ['reason' => 'event', 'label' => get_the_title((int) $r['event_id']), 'event_id' => (int) $r['event_id']];
-            } elseif ($r['owner_kind'] === 'block') {
+            } elseif ($r['owner_kind'] !== 'booking') { // a Block, or a Private event: no name for Guests
                 $taken[$t] = ['reason' => 'block'];
             } else {
                 $taken[$t] = true;
@@ -94,7 +94,7 @@ class MCERB_Bookings {
     public static function create_event_purchase(int $event_id, int $date_id, array $want, array $guest) {
         global $wpdb;
         $date = MCERB_Events::date($date_id);
-        if (get_post_type($event_id) !== MCERB_Events::TYPE || get_post_status($event_id) !== 'publish' || !$date || $date['event_id'] !== $event_id) {
+        if (get_post_type($event_id) !== MCERB_Events::TYPE || get_post_status($event_id) !== 'publish' || MCERB_Events::is_private($event_id) || !$date || $date['event_id'] !== $event_id) {
             return new WP_Error('mcerb_event', __('That event isn\'t available.', 'mcerb'), ['status' => 400]);
         }
         if ($date['start'] <= time()) {
@@ -150,7 +150,9 @@ class MCERB_Bookings {
         $id = (int) $wpdb->insert_id;
         $wpdb->update($b, ['ref' => sprintf('%s-E-%04d', MCERB_Settings::get('ref_prefix'), $id)], ['id' => $id]);
         $wpdb->query('COMMIT');
-        return self::get($id);
+        $row = self::get($id);
+        do_action('mcerb_created', $row); // emails listen here
+        return $row;
     }
 
     /**
@@ -212,7 +214,9 @@ class MCERB_Bookings {
         }
         $wpdb->update($b, ['ref' => sprintf('%s-R-%04d', MCERB_Settings::get('ref_prefix'), $id)], ['id' => $id]);
         $wpdb->query('COMMIT');
-        return self::get($id);
+        $row = self::get($id);
+        do_action('mcerb_created', $row); // emails listen here
+        return $row;
     }
 
     public static function get(int $id) {
@@ -234,6 +238,12 @@ class MCERB_Bookings {
         global $wpdb;
         self::expire_holds();
         return $wpdb->get_results("SELECT * FROM " . MCERB_Schema::bookings_table() . " WHERE status = 'pending' ORDER BY receipt_file = '' ASC, starts_at ASC LIMIT 200", ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL
+    }
+
+    /** The Payment method a Guest picked; it can change until the receipt is sent. */
+    public static function set_method(int $id, string $method) {
+        global $wpdb;
+        $wpdb->update(MCERB_Schema::bookings_table(), ['pay_method' => $method, 'updated_at' => self::utc(time())], ['id' => $id]);
     }
 
     public static function attach_receipt(int $id, string $file) {

@@ -140,7 +140,7 @@ class MCERB_Events_Front {
             return MCERB_Frontend::render();
         }
         $event_id = isset($_GET['event']) ? absint($_GET['event']) : 0;
-        if (!$event_id || get_post_type($event_id) !== MCERB_Events::TYPE || get_post_status($event_id) !== 'publish') {
+        if (!$event_id || get_post_type($event_id) !== MCERB_Events::TYPE || get_post_status($event_id) !== 'publish' || MCERB_Events::is_private($event_id)) {
             return self::events();
         }
         $e = MCERB_Events::config($event_id);

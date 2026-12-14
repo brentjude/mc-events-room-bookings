@@ -84,6 +84,15 @@
 .mcerb.mcerb .mcerb-qr img { width: 160px; height: auto; border: 1px solid var(--mcerb-line); border-radius: var(--mcerb-radius); background: #fff; }
 .mcerb.mcerb .mcerb-qr .mcerb-copy { display: inline-flex; align-items: center; margin-left: 0; text-decoration: none; }
 
+.mcerb.mcerb [hidden] { display: none !important; }
+.mcerb.mcerb .mcerb-methods { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; padding: 0; border: 0; }
+.mcerb.mcerb .mcerb-methods legend { margin-bottom: 12px; padding: 0; }
+.mcerb.mcerb .mcerb-methods .mcerb-error { flex-basis: 100%; }
+.mcerb.mcerb .mcerb-method-pick { display: flex; align-items: center; gap: 10px; flex: 1 1 180px; min-height: 56px; padding: 12px 16px; border: 1px solid var(--mcerb-line); border-radius: var(--mcerb-radius); background: var(--mcerb-surface); font-weight: 600; cursor: pointer; transition: border-color .12s ease; }
+.mcerb.mcerb .mcerb-method-pick:hover { border-color: var(--mcerb-ink); }
+.mcerb.mcerb .mcerb-method-pick:has(input:checked) { border-color: var(--mcerb-accent); box-shadow: inset 0 0 0 1px var(--mcerb-accent); }
+.mcerb.mcerb .mcerb-method-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--mcerb-accent); }
+
 /* Events: Next event, Events list, Event tickets */
 .mcerb.mcerb-events, .mcerb.mcerb-next { max-width: none; }
 .mcerb.mcerb-tickets { max-width: 960px; }

@@ -18,6 +18,7 @@ class MCERB_Rest {
             'args' => ['room' => ['required' => true, 'type' => 'integer'], 'date' => ['required' => true, 'type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$']]]);
         register_rest_route(self::NS, '/bookings', ['methods' => 'POST', 'callback' => [__CLASS__, 'book'], 'permission_callback' => $public]);
         register_rest_route(self::NS, '/purchases', ['methods' => 'POST', 'callback' => [__CLASS__, 'purchase'], 'permission_callback' => $public]);
+        register_rest_route(self::NS, '/pay/(?P<token>[a-f0-9]{32})/method', ['methods' => 'POST', 'callback' => [__CLASS__, 'method'], 'permission_callback' => $public]);
         register_rest_route(self::NS, '/pay/(?P<token>[a-f0-9]{32})/receipt', ['methods' => 'POST', 'callback' => [__CLASS__, 'receipt'], 'permission_callback' => $public]);
     }
 
@@ -110,6 +111,22 @@ class MCERB_Rest {
         return ['ref' => $row['ref'], 'pay_url' => MCERB_Frontend::pay_url($row['token'], 'event')];
     }
 
+    public static function method(WP_REST_Request $req) {
+        $row = MCERB_Bookings::by_token($req['token']);
+        $method = (string) $req->get_param('method');
+        if (!$row) {
+            return new WP_Error('mcerb_token', __('We can\'t find that booking.', 'mcerb'), ['status' => 404]);
+        }
+        if ($row['status'] !== 'pending' || $row['receipt_file']) {
+            return new WP_Error('mcerb_status', __('The payment method can\'t change after the receipt is sent.', 'mcerb'), ['status' => 409]);
+        }
+        if (!isset(MCERB_Settings::methods()[$method])) {
+            return new WP_Error('mcerb_method', __('Choose GCash or Bank transfer.', 'mcerb'), ['status' => 400]);
+        }
+        MCERB_Bookings::set_method((int) $row['id'], $method);
+        return ['ok' => true];
+    }
+
     public static function receipt(WP_REST_Request $req) {
         $row = MCERB_Bookings::by_token($req['token']);
         if (!$row) {
@@ -118,6 +135,11 @@ class MCERB_Rest {
         if ($row['status'] !== 'pending') {
             return new WP_Error('mcerb_status', __('This booking is no longer waiting for payment.', 'mcerb'), ['status' => 409]);
         }
+        $methods = MCERB_Settings::methods();
+        $method = $row['pay_method'] ?: (count($methods) === 1 ? key($methods) : '');
+        if ($methods && !isset($methods[$method])) {
+            return new WP_Error('mcerb_method', __('Choose how you\'ll pay first.', 'mcerb'), ['status' => 400]);
+        }
         $files = $req->get_file_params();
         $name = MCERB_Receipts::store((array) ($files['receipt'] ?? []));
         if (is_wp_error($name)) {
@@ -125,6 +147,9 @@ class MCERB_Rest {
         }
         if ($row['receipt_file']) {
             @unlink(MCERB_Receipts::dir() . '/' . $row['receipt_file']); // a resend replaces the earlier receipt
+        }
+        if ($method !== $row['pay_method']) {
+            MCERB_Bookings::set_method((int) $row['id'], $method);
         }
         MCERB_Bookings::attach_receipt((int) $row['id'], $name);
         return ['ok' => true];

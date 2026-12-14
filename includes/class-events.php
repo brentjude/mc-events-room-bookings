@@ -14,6 +14,7 @@ class MCERB_Events {
         add_action('add_meta_boxes_' . self::TYPE, function () {
             add_meta_box('mcerb-event-dates', __('Event dates', 'mcerb'), [__CLASS__, 'dates_box'], self::TYPE, 'normal', 'high');
             add_meta_box('mcerb-event-tickets', __('Ticket types and places', 'mcerb'), [__CLASS__, 'tickets_box'], self::TYPE, 'normal', 'high');
+            add_meta_box('mcerb-event-private', __('Private and fee', 'mcerb'), [__CLASS__, 'private_box'], self::TYPE, 'side', 'high');
             add_meta_box('mcerb-event-rooms', __('Rooms', 'mcerb'), [__CLASS__, 'rooms_box'], self::TYPE, 'side');
         });
         add_action('save_post_' . self::TYPE, [__CLASS__, 'save'], 10, 2);
@@ -25,6 +26,21 @@ class MCERB_Events {
         }, 10, 3);
         add_action('before_delete_post', [__CLASS__, 'deleted']);
         add_action('admin_notices', ['MCERB_Units', 'show_notices']);
+        add_filter('manage_' . self::TYPE . '_posts_columns', function ($cols) {
+            return array_slice($cols, 0, 2, true) + ['mcerb_next' => __('Next date', 'mcerb'), 'mcerb_fee' => __('Event fee', 'mcerb')] + array_slice($cols, 2, null, true);
+        });
+        add_action('manage_' . self::TYPE . '_posts_custom_column', function ($col, $id) {
+            if ($col === 'mcerb_next') {
+                $d = self::dates((int) $id, true);
+                echo esc_html($d ? self::when($d[0]) : __('No dates coming up', 'mcerb'));
+                if (self::is_private((int) $id)) {
+                    echo ' <span class="post-state">' . esc_html__('Private', 'mcerb') . '</span>';
+                }
+            } elseif ($col === 'mcerb_fee') {
+                $fee = (float) get_post_meta($id, '_mcerb_fee', true);
+                echo $fee ? esc_html(MCERB_Frontend::money($fee)) : '';
+            }
+        }, 10, 2);
     }
 
     public static function register() {
@@ -73,7 +89,14 @@ class MCERB_Events {
             'cap' => (int) $m('cap', 0),
             'blocks_rooms' => (bool) $m('blocks_rooms', 1),
             'rooms' => array_map('intval', (array) $m('rooms', [])),
+            'private' => (bool) $m('private', 0),
+            'fee' => (float) $m('fee', 0),
         ];
+    }
+
+    /** Private events are never shown to Guests and sell nothing; they still hold Room time. */
+    public static function is_private(int $id): bool {
+        return (bool) get_post_meta($id, '_mcerb_private', true);
     }
 
     public static function url(int $event_id, int $date_id = 0): string {
@@ -112,6 +135,9 @@ class MCERB_Events {
         ), ARRAY_A);
         $out = [];
         foreach ($rows as $r) {
+            if (self::is_private((int) $r['event_id'])) {
+                continue;
+            }
             if ($category === '' || has_term($category, self::TAX, (int) $r['event_id'])) {
                 $out[] = self::date_row($r);
             }
@@ -153,46 +179,93 @@ class MCERB_Events {
 
     public static function dates_box(WP_Post $post) {
         wp_nonce_field('mcerb_event', 'mcerb_event_nonce');
-        echo '<p>' . esc_html__('Add one date at a time, or many at once with Repeat weekly. To change a time, remove the date and add it again.', 'mcerb') . '</p>';
-        $dates = self::dates($post->ID);
-        if ($dates) {
-            echo '<table class="widefat striped" style="margin-bottom:16px"><thead><tr><th>' . esc_html__('Date and time', 'mcerb') . '</th><th>' . esc_html__('Persons sold', 'mcerb') . '</th><th>' . esc_html__('Remove', 'mcerb') . '</th></tr></thead><tbody>';
-            foreach ($dates as $d) {
-                $sold = array_sum(self::sold($d['id']));
-                printf('<tr><td>%s%s</td><td>%d</td><td>%s</td></tr>', esc_html(self::when($d) . ', ' . wp_date('Y', $d['start'])),
-                    $d['end'] < time() ? ' <em>(' . esc_html__('over', 'mcerb') . ')</em>' : '', $sold,
-                    $sold ? esc_html__('Has purchases', 'mcerb') : '<label><input type="checkbox" name="mcerb_remove[]" value="' . (int) $d['id'] . '"> ' . esc_html__('Remove', 'mcerb') . '</label>');
+        $row = function ($name, $d = null, $locked = false, $sold = 0) {
+            $date = $d ? wp_date('Y-m-d', $d['start']) : '';
+            $from = $d ? wp_date('H:i', $d['start']) : '';
+            $to = $d ? wp_date('H:i', $d['end']) : '';
+            $dis = $locked ? ' disabled' : '';
+            $out = sprintf('<tr class="mcerb-row"><td><input type="date" name="%1$s[date]" value="%2$s" aria-label="%5$s"%8$s></td><td><input type="time" name="%1$s[from]" value="%3$s" aria-label="%6$s"%8$s></td><td><input type="time" name="%1$s[to]" value="%4$s" aria-label="%7$s"%8$s></td>',
+                esc_attr($name), esc_attr($date), esc_attr($from), esc_attr($to), esc_attr__('Date', 'mcerb'), esc_attr__('Starts', 'mcerb'), esc_attr__('Ends', 'mcerb'), $dis);
+            $out .= '<td>' . ($d ? (int) $sold : '') . '</td><td>';
+            if ($locked) {
+                $out .= '<span class="description">' . esc_html($d['end'] < time() ? __('Over', 'mcerb') : __('Has purchases', 'mcerb')) . '</span>';
+            } elseif ($d) {
+                $out .= sprintf('<label><input type="checkbox" name="mcerb_remove[]" value="%d"> %s</label>', $d['id'], esc_html__('Remove', 'mcerb'));
+            } else {
+                $out .= '<button type="button" class="button-link mcerb-row-remove">' . esc_html__('Remove', 'mcerb') . '</button>';
             }
-            echo '</tbody></table>';
+            return $out . '</td></tr>';
+        };
+        echo '<table class="widefat mcerb-rows"><thead><tr><th>' . esc_html__('Date', 'mcerb') . '</th><th>' . esc_html__('Starts', 'mcerb') . '</th><th>' . esc_html__('Ends', 'mcerb') . '</th><th>' . esc_html__('Persons sold', 'mcerb') . '</th><th><span class="screen-reader-text">' . esc_html__('Remove', 'mcerb') . '</span></th></tr></thead><tbody id="mcerb-dates">';
+        $dates = self::dates($post->ID);
+        foreach ($dates as $d) {
+            $sold = array_sum(self::sold($d['id']));
+            echo $row('mcerb_dates[' . $d['id'] . ']', $d, $sold > 0 || $d['end'] < time(), $sold); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above
         }
-        echo '<h4>' . esc_html__('Add dates', 'mcerb') . '</h4><table class="form-table" role="presentation"><tbody>';
-        for ($i = 0; $i < 3; $i++) {
-            printf('<tr><th scope="row">%1$s</th><td><input type="date" name="mcerb_new[%2$d][date]" aria-label="%3$s"> <input type="time" name="mcerb_new[%2$d][from]" aria-label="%4$s"> %5$s <input type="time" name="mcerb_new[%2$d][to]" aria-label="%6$s"></td></tr>',
-                esc_html(sprintf(__('Date %d', 'mcerb'), $i + 1)), $i, esc_attr__('Date', 'mcerb'), esc_attr__('Starts', 'mcerb'), esc_html__('to', 'mcerb'), esc_attr__('Ends', 'mcerb'));
+        if (!$dates) {
+            echo $row('mcerb_new[0]'); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above
         }
-        echo '</tbody></table><h4>' . esc_html__('Repeat weekly', 'mcerb') . '</h4><p>';
+        echo '</tbody></table>';
+        printf('<template id="mcerb-date-row">%s</template><p><button type="button" class="button mcerb-row-add" data-tpl="mcerb-date-row" data-into="mcerb-dates">+ %s</button></p>',
+            $row('mcerb_new[__i__]'), esc_html__('Add date', 'mcerb')); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above
+        echo '<details class="mcerb-repeat"><summary>' . esc_html__('Repeat weekly…', 'mcerb') . '</summary><p>';
         foreach (MCERB_Rooms::DAYS as $n => $day) {
             printf('<label style="margin-right:12px"><input type="checkbox" name="mcerb_repeat[days][]" value="%d"> %s</label>', $n, esc_html(substr($day, 0, 3)));
         }
-        printf('</p><p><label>%s <input type="date" name="mcerb_repeat[from]"></label> <label>%s <input type="date" name="mcerb_repeat[until]"></label></p><p><label>%s <input type="time" name="mcerb_repeat[start]"></label> <label>%s <input type="time" name="mcerb_repeat[end]"></label></p>',
-            esc_html__('From', 'mcerb'), esc_html__('until', 'mcerb'), esc_html__('Starts', 'mcerb'), esc_html__('Ends', 'mcerb'));
+        printf('</p><p><label>%s <input type="date" name="mcerb_repeat[from]"></label> <label>%s <input type="date" name="mcerb_repeat[until]"></label></p><p><label>%s <input type="time" name="mcerb_repeat[start]"></label> <label>%s <input type="time" name="mcerb_repeat[end]"></label></p><p class="description">%s</p></details>',
+            esc_html__('From', 'mcerb'), esc_html__('until', 'mcerb'), esc_html__('Starts', 'mcerb'), esc_html__('Ends', 'mcerb'), esc_html__('Adds a date on each ticked day between the two dates when you save.', 'mcerb'));
+        self::rows_script();
     }
 
     public static function tickets_box(WP_Post $post) {
         $c = self::config($post->ID);
-        $rows = array_values($c['tickets']);
-        for ($i = 0; $i < 2; $i++) {
-            $rows[] = ['id' => '', 'name' => '', 'price' => '', 'stock' => 0];
-        }
-        echo '<p>' . esc_html__('Each Ticket type is priced per Person. Leave a name empty to remove that row. A price of 0 confirms straight away.', 'mcerb') . '</p>';
-        echo '<table class="widefat"><thead><tr><th>' . esc_html__('Ticket type', 'mcerb') . '</th><th>' . esc_html__('Price per Person', 'mcerb') . '</th><th>' . esc_html__('Stock per date (empty: no limit)', 'mcerb') . '</th></tr></thead><tbody>';
+        $row = function ($i, $t) {
+            return sprintf('<tr class="mcerb-row"><td><input type="hidden" name="mcerb_tickets[%1$s][id]" value="%2$s"><input type="text" class="widefat" name="mcerb_tickets[%1$s][name]" value="%3$s" placeholder="%6$s" aria-label="%6$s"></td><td><input type="number" min="0" step="0.01" name="mcerb_tickets[%1$s][price]" value="%4$s" aria-label="%7$s"></td><td><input type="number" min="0" step="1" name="mcerb_tickets[%1$s][stock]" value="%5$s" placeholder="%9$s" aria-label="%8$s"></td><td><button type="button" class="button-link mcerb-row-remove">%10$s</button></td></tr>',
+                esc_attr((string) $i), esc_attr($t['id']), esc_attr($t['name']), esc_attr((string) $t['price']), esc_attr($t['stock'] ? (string) $t['stock'] : ''),
+                esc_attr__('Ticket type', 'mcerb'), esc_attr__('Price per Person', 'mcerb'), esc_attr__('Stock per date', 'mcerb'), esc_attr__('No limit', 'mcerb'), esc_html__('Remove', 'mcerb'));
+        };
+        $empty = ['id' => '', 'name' => '', 'price' => '', 'stock' => 0];
+        $rows = array_values($c['tickets']) ?: [$empty];
+        echo '<p class="description">' . esc_html__('Each Ticket type is priced per Person. A price of 0 confirms straight away.', 'mcerb') . '</p>';
+        echo '<table class="widefat mcerb-rows"><thead><tr><th>' . esc_html__('Ticket type', 'mcerb') . '</th><th>' . esc_html(sprintf(__('Price per Person (%s)', 'mcerb'), MCERB_Settings::get('currency'))) . '</th><th>' . esc_html__('Stock per date', 'mcerb') . '</th><th><span class="screen-reader-text">' . esc_html__('Remove', 'mcerb') . '</span></th></tr></thead><tbody id="mcerb-tickets">';
         foreach ($rows as $i => $t) {
-            printf('<tr><td><input type="hidden" name="mcerb_tickets[%1$d][id]" value="%2$s"><input type="text" class="widefat" name="mcerb_tickets[%1$d][name]" value="%3$s" aria-label="%6$s"></td><td><input type="number" min="0" step="0.01" name="mcerb_tickets[%1$d][price]" value="%4$s" aria-label="%7$s"></td><td><input type="number" min="0" step="1" name="mcerb_tickets[%1$d][stock]" value="%5$s" aria-label="%8$s"></td></tr>',
-                $i, esc_attr($t['id']), esc_attr($t['name']), esc_attr((string) $t['price']), esc_attr($t['stock'] ? (string) $t['stock'] : ''),
-                esc_attr__('Ticket type', 'mcerb'), esc_attr__('Price per Person', 'mcerb'), esc_attr__('Stock per date', 'mcerb'));
+            echo $row($i, $t); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above
         }
-        printf('</tbody></table><p><label>%s <input type="number" min="0" step="1" name="mcerb_cap" value="%s"></label> %s</p>',
-            esc_html__('Persons per date:', 'mcerb'), esc_attr($c['cap'] ? (string) $c['cap'] : ''), esc_html__('Empty: no cap.', 'mcerb'));
+        echo '</tbody></table>';
+        printf('<template id="mcerb-ticket-row">%s</template><p><button type="button" class="button mcerb-row-add" data-tpl="mcerb-ticket-row" data-into="mcerb-tickets">+ %s</button></p>',
+            $row('__i__', $empty), esc_html__('Add ticket type', 'mcerb')); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above
+        printf('<p><label><strong>%s</strong> <input type="number" min="0" step="1" name="mcerb_cap" value="%s" placeholder="%s"></label></p>',
+            esc_html__('Persons per date', 'mcerb'), esc_attr($c['cap'] ? (string) $c['cap'] : ''), esc_attr__('No cap', 'mcerb'));
+    }
+
+    /** "+ Add" copies a template row (with a fresh index); "Remove" drops an unsaved row. */
+    private static function rows_script() {
+        ?>
+        <style>.mcerb-rows td{vertical-align:middle}.mcerb-rows input[type=number]{width:110px}.mcerb-repeat{margin-top:8px}.mcerb-repeat summary{cursor:pointer;color:#2271b1}</style>
+        <script>
+        document.addEventListener('click', function (e) {
+          var add = e.target.closest('.mcerb-row-add'), rm = e.target.closest('.mcerb-row-remove');
+          if (add) {
+            var html = document.getElementById(add.dataset.tpl).innerHTML.replace(/__i__/g, 'n' + Date.now());
+            var body = document.getElementById(add.dataset.into);
+            body.insertAdjacentHTML('beforeend', html);
+            body.lastElementChild.querySelector('input:not([type=hidden])').focus();
+          } else if (rm) {
+            var tr = rm.closest('tr'), body2 = tr.parentNode;
+            tr.remove();
+            if (body2.id === 'mcerb-tickets' && !body2.children.length) document.querySelector('[data-into="mcerb-tickets"]').click();
+          }
+        });
+        </script>
+        <?php
+    }
+
+    public static function private_box(WP_Post $post) {
+        $c = self::config($post->ID);
+        printf('<p><label><input type="checkbox" name="mcerb_private" value="1" %s> <strong>%s</strong></label><br><span class="description">%s</span></p>',
+            checked($c['private'], true, false), esc_html__('Private event', 'mcerb'), esc_html__('Hidden from Guests and sells no tickets. Its Rooms still show as Unavailable.', 'mcerb'));
+        printf('<p><label for="mcerb-fee"><strong>%s</strong></label><br><input id="mcerb-fee" type="number" min="0" step="0.01" name="mcerb_fee" value="%s" style="width:100%%"><br><span class="description">%s</span></p>',
+            esc_html(sprintf(__('Event fee (%s)', 'mcerb'), MCERB_Settings::get('currency'))), esc_attr($c['fee'] ? (string) $c['fee'] : ''), esc_html__('Optional. What the host pays the venue. Only admins see it.', 'mcerb'));
     }
 
     public static function rooms_box(WP_Post $post) {
@@ -218,8 +291,11 @@ class MCERB_Events {
             'tickets' => $tickets,
             'cap' => $in['mcerb_cap'] ?? 0,
             'blocks_rooms' => !empty($in['mcerb_blocks_rooms']),
+            'private' => !empty($in['mcerb_private']),
+            'fee' => $in['mcerb_fee'] ?? 0,
             'rooms' => (array) ($in['mcerb_rooms'] ?? []),
             'remove' => (array) ($in['mcerb_remove'] ?? []),
+            'edit' => (array) ($in['mcerb_dates'] ?? []),
             'new' => (array) ($in['mcerb_new'] ?? []),
             'repeat' => (array) ($in['mcerb_repeat'] ?? []),
         ]);
@@ -243,6 +319,8 @@ class MCERB_Events {
         update_post_meta($id, '_mcerb_tickets', $tickets);
         update_post_meta($id, '_mcerb_cap', max(0, (int) ($in['cap'] ?? 0)));
         update_post_meta($id, '_mcerb_blocks_rooms', empty($in['blocks_rooms']) ? 0 : 1);
+        update_post_meta($id, '_mcerb_private', empty($in['private']) ? 0 : 1);
+        update_post_meta($id, '_mcerb_fee', max(0, round((float) ($in['fee'] ?? 0), 2)));
         update_post_meta($id, '_mcerb_rooms', array_values(array_filter(array_map('intval', (array) ($in['rooms'] ?? [])))));
 
         foreach ((array) ($in['remove'] ?? []) as $date_id) {
@@ -258,6 +336,20 @@ class MCERB_Events {
             $d = DateTimeImmutable::createFromFormat('!Y-m-d H:i', "$date $time", $tz);
             return $d ? $d->getTimestamp() : 0;
         };
+        // Changed times on saved dates keep the row (and its id); a date with purchases or already over is left alone
+        foreach ((array) ($in['edit'] ?? []) as $date_id => $e) {
+            $d = self::date((int) $date_id);
+            if (!$d || $d['event_id'] !== $id || $d['end'] < time() || array_sum(self::sold($d['id']))) {
+                continue;
+            }
+            $start = $at((string) ($e['date'] ?? ''), (string) ($e['from'] ?? ''));
+            $end = $at((string) ($e['date'] ?? ''), (string) ($e['to'] ?? ''));
+            if ($start && $end > $start && ($start !== $d['start'] || $end !== $d['end'])) {
+                $wpdb->update(MCERB_Schema::dates_table(), ['starts_at' => MCERB_Bookings::utc($start), 'ends_at' => MCERB_Bookings::utc($end)], ['id' => $d['id']]);
+            } elseif (!$start || $end <= $start) {
+                MCERB_Units::notice(sprintf(__('%s kept its old time: a date needs a start and an end after it.', 'mcerb'), self::when($d)));
+            }
+        }
         $new = [];
         foreach ((array) ($in['new'] ?? []) as $n) {
             $new[] = [(string) ($n['date'] ?? ''), (string) ($n['from'] ?? ''), (string) ($n['to'] ?? '')];

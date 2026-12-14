@@ -22,7 +22,25 @@ class MCERB_Settings {
             'bank_account_no'   => '',
             'gcash_qr_id'       => 0,
             'bank_qr_id'        => 0,
+            'notify_to'         => '',
+            'from_name'         => '',
+            'from_email'        => '',
+            'mail_admin_new'    => 1,
+            'mail_guest_new'    => 1,
         ];
+    }
+
+    /** Payment methods that have details or a QR set, keyed gcash / bank. */
+    public static function methods(): array {
+        $s = self::get();
+        $out = [];
+        if ($s['gcash_number'] || $s['gcash_qr_id']) {
+            $out['gcash'] = 'GCash';
+        }
+        if ($s['bank_account_no'] || $s['bank_qr_id']) {
+            $out['bank'] = __('Bank transfer', 'mcerb');
+        }
+        return $out;
     }
 
     public static function get(string $key = '') {
@@ -39,8 +57,9 @@ class MCERB_Settings {
     public static function sanitize($in): array {
         $in = (array) $in;
         $out = [];
+        $now = self::get(); // each tab sends only its own fields; the rest keep their saved values
         foreach (self::defaults() as $k => $v) {
-            $val = $in[$k] ?? $v;
+            $val = $in[$k] ?? $now[$k];
             $out[$k] = is_int($v) ? max(0, (int) $val) : sanitize_text_field((string) $val);
         }
         $out['ref_prefix'] = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $out['ref_prefix'])) ?: 'BK';
@@ -50,7 +69,15 @@ class MCERB_Settings {
         foreach (['gcash_qr_id', 'bank_qr_id'] as $k) {
             $out[$k] = wp_attachment_is_image($out[$k]) ? $out[$k] : 0;
         }
+        $out['notify_to'] = implode(', ', array_filter(array_map('sanitize_email', preg_split('/[\s,;]+/', $out['notify_to'])), 'is_email'));
+        $out['from_email'] = is_email($out['from_email']) ? sanitize_email($out['from_email']) : '';
         return $out;
+    }
+
+    /** Where admin emails go: the Notifications list, else the site admin email. */
+    public static function admin_emails(): array {
+        $list = array_filter(array_map('trim', explode(',', (string) self::get('notify_to'))));
+        return $list ?: [get_option('admin_email')];
     }
 
     public static function render_page() {
@@ -62,7 +89,16 @@ class MCERB_Settings {
         };
         echo '<div class="wrap"><h1>' . esc_html__('Booking settings', 'mcerb') . '</h1><form method="post" action="options.php">';
         settings_fields('mcerb_settings');
-        echo '<h2>' . esc_html__('Bookings', 'mcerb') . '</h2><table class="form-table">';
+        $tabs = ['general' => __('General', 'mcerb'), 'payment' => __('Payment', 'mcerb'), 'notifications' => __('Notifications', 'mcerb')];
+        $tab = isset($_GET['tab'], $tabs[$_GET['tab']]) ? sanitize_key($_GET['tab']) : 'general';
+        echo '<nav class="nav-tab-wrapper" style="margin-bottom:8px">';
+        foreach ($tabs as $k => $label) {
+            printf('<a href="%s" class="nav-tab%s"%s>%s</a>', esc_url(add_query_arg(['page' => 'mcerb-settings', 'tab' => $k], admin_url('admin.php'))),
+                $k === $tab ? ' nav-tab-active' : '', $k === $tab ? ' aria-current="page"' : '', esc_html($label));
+        }
+        echo '</nav>';
+        if ($tab === 'general') :
+        echo '<table class="form-table">';
         $f('ref_prefix', __('Reference prefix', 'mcerb'), 'text', __('Room bookings get references like PREFIX-R-0001, Event purchases PREFIX-E-0001.', 'mcerb'));
         $f('currency', __('Currency symbol', 'mcerb'));
         $f('hold_hours', __('Hold (hours)', 'mcerb'), 'number', __('How long a place is kept while waiting for payment. It always ends 1 hour before the start.', 'mcerb'));
@@ -74,7 +110,9 @@ class MCERB_Settings {
         wp_dropdown_pages(['name' => self::OPTION . '[event_page_id]', 'id' => 'mcerb-event_page_id', 'selected' => (int) $s['event_page_id'], 'show_option_none' => __('Choose the page with the Event tickets', 'mcerb'), 'option_none_value' => 0]);
         echo '</td></tr>';
         $f('max_persons', __('Persons per Event purchase (most)', 'mcerb'), 'number');
-        echo '</table><h2>' . esc_html__('Payment details shown to Guests', 'mcerb') . '</h2><table class="form-table">';
+        echo '</table>';
+        elseif ($tab === 'payment') :
+        echo '<p>' . esc_html__('Guests choose one of the methods that has details or a QR code here.', 'mcerb') . '</p><table class="form-table">';
         $f('gcash_name', __('GCash account name', 'mcerb'));
         $f('gcash_number', __('GCash number', 'mcerb'));
         $f('bank_name', __('Bank', 'mcerb'));
@@ -107,6 +145,18 @@ class MCERB_Settings {
         });
         </script>
         <?php
+        else :
+        echo '<table class="form-table">';
+        $f('notify_to', __('Send admin emails to', 'mcerb'), 'text', sprintf(__('One or more addresses, separated by commas. Empty: %s', 'mcerb'), get_option('admin_email')));
+        $f('from_name', __('Sender name', 'mcerb'), 'text', sprintf(__('Empty: %s', 'mcerb'), get_bloginfo('name')));
+        $f('from_email', __('Sender address', 'mcerb'), 'email', __('Empty: WordPress\'s own sender. Use an address your SMTP plugin is allowed to send from.', 'mcerb'));
+        foreach (['mail_admin_new' => [__('New booking or purchase', 'mcerb'), __('To the admin addresses, with a link to Waiting for payment.', 'mcerb')],
+                  'mail_guest_new' => [__('We got your booking', 'mcerb'), __('To the Guest, with the Reference, total, pay link and Hold time.', 'mcerb')]] as $key => $m) {
+            printf('<tr><th scope="row">%1$s</th><td><input type="hidden" name="%2$s[%3$s]" value="0"><label><input type="checkbox" name="%2$s[%3$s]" value="1" %4$s> %5$s</label></td></tr>',
+                esc_html($m[0]), esc_attr(self::OPTION), esc_attr($key), checked((int) $s[$key], 1, false), esc_html($m[1]));
+        }
+        echo '</table><p class="description">' . esc_html__('Emails go out through WordPress, so an SMTP plugin (such as FluentSMTP) on the site carries them.', 'mcerb') . '</p>';
+        endif;
         submit_button();
         echo '</form></div>';
     }

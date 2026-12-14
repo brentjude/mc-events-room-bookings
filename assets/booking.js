@@ -220,12 +220,22 @@
         if (navigator.clipboard) navigator.clipboard.writeText(b.getAttribute('data-copy')).then(done);
       });
     });
-    var form = root.querySelector('.mcerb-upload');
+    var form = root.querySelector('.mcerb-upload'), merr = root.querySelector('.mcerb-method-error');
+    root.querySelectorAll('input[name=mcerb_method]').forEach(function (r) {
+      r.addEventListener('change', function () {
+        root.querySelectorAll('.mcerb-method').forEach(function (p) { p.hidden = p.getAttribute('data-method') !== r.value; });
+        if (form) form.setAttribute('data-method', r.value);
+        merr.textContent = '';
+        api('pay/' + root.getAttribute('data-token') + '/method', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: r.value }) })
+          .catch(function (x) { merr.textContent = x.message; });
+      });
+    });
     if (!form) return;
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var input = form.querySelector('input[type=file]'), err = form.querySelector('.mcerb-error'), btn = form.querySelector('button');
       err.textContent = '';
+      if (!form.getAttribute('data-method')) { merr.textContent = T.pick_method; root.querySelector('input[name=mcerb_method]').focus(); return; }
       if (!input.files.length) { err.textContent = 'Add the receipt so we can match your payment.'; input.focus(); return; }
       var fd = new FormData(); fd.append('receipt', input.files[0]);
       var label = btn.textContent; btn.disabled = true; btn.textContent = T.uploading;

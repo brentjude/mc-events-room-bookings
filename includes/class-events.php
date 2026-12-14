@@ -18,7 +18,8 @@ class MCERB_Events {
         });
         add_action('save_post_' . self::TYPE, [__CLASS__, 'save'], 10, 2);
         add_action('transition_post_status', function ($new, $old, $post) {
-            if ($post->post_type === self::TYPE && $new !== $old) {
+            // the edit screen's own save syncs right after, with the new settings; this covers trash, quick edit and schedules
+            if ($post->post_type === self::TYPE && $new !== $old && empty($_POST['mcerb_event_nonce'])) {
                 self::sync_units($post->ID);
             }
         }, 10, 3);

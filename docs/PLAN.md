@@ -103,7 +103,7 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 1. **Room bookings, manual payment** (done, 0.1.0): Rooms, the availability engine, the calendar (month, day, Hour boxes, name, mobile, email), the pay step (payment details, Reference, receipt upload), the Waiting for payment list with Confirm and Decline, the Unavailable reasons Booked and Closed, the `[mcerb_booking]` shortcode and the Booking calendar Elementor widget.
 2. **Blocks and Events** (done, 0.2.0): Events, Event dates (one by one or repeating weekly), Event categories, Ticket types with Persons, the cap and stock rules, Event purchases with the same pay step (a ₱0 purchase confirms straight away), Blocks, Events and Blocks holding Room time (an Event date that clashes with a Room booking doesn't block, and the admin is told which Reference), the Unavailable reasons Event and Blocked, Event dots on the month, the `[mcerb_next_event]`, `[mcerb_events]` and `[mcerb_tickets]` shortcodes and their Elementor widgets.
 3. **Event screen and Payment method** (done, 0.3.0): Private events, Event fee, the new Event edit screen (dates and Ticket types as rows with "+"), Payment method on the pay step, Settings in tabs with Notifications, the two first emails.
-4. **Admin Bookings and Calendar** (0.4.0): the Bookings screen, Delete, the Calendar screen.
+4. **Admin Bookings and Calendar** (done, 0.4.0): the Bookings screen, Delete, the Calendar screen.
 5. Promo codes, Guest accounts and My bookings (with the "set your password" email), Guest cancel, Credit.
 6. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
 

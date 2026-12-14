@@ -252,6 +252,62 @@ class MCERB_Bookings {
     }
 
     /** Confirm or decline a pending booking. Declining frees its Hours. */
+    const FILTERS = [
+        'waiting' => "status = 'pending'",
+        'confirmed' => "status = 'confirmed'",
+        'closed' => "status IN ('declined', 'expired', 'cancelled')",
+        'all' => '1=1',
+    ];
+
+    /** Bookings screen: one status filter, one search over Reference, name, email and mobile. Upcoming soonest first, then past, newest first. */
+    public static function search(string $filter, string $q, int $page, int $per = 50): array {
+        global $wpdb;
+        self::expire_holds();
+        $t = MCERB_Schema::bookings_table();
+        $where = self::FILTERS[$filter] ?? self::FILTERS['waiting'];
+        $args = [];
+        if ($q !== '') {
+            $like = '%' . $wpdb->esc_like($q) . '%';
+            $digits = preg_replace('/\D/', '', $q);
+            $where = '(ref LIKE %s OR guest_name LIKE %s OR guest_email LIKE %s OR guest_phone LIKE %s' . ($digits !== '' ? " OR REPLACE(REPLACE(guest_phone, ' ', ''), '-', '') LIKE %s" : '') . ')';
+            array_push($args, $like, $like, $like, $like);
+            if ($digits !== '') {
+                $args[] = '%' . $digits . '%';
+            }
+        }
+        $now = self::utc(time());
+        $total = (int) $wpdb->get_var($args ? $wpdb->prepare("SELECT COUNT(*) FROM $t WHERE $where", $args) : "SELECT COUNT(*) FROM $t WHERE $where"); // phpcs:ignore WordPress.DB.PreparedSQL
+        $sql = "SELECT * FROM $t WHERE $where ORDER BY (ends_at < %s) ASC, CASE WHEN ends_at < %s THEN -UNIX_TIMESTAMP(starts_at) ELSE UNIX_TIMESTAMP(starts_at) END ASC LIMIT %d OFFSET %d";
+        $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge($args, [$now, $now, $per, max(0, $page - 1) * $per])), ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL
+        return [$rows, $total];
+    }
+
+    /** How many Bookings each status filter holds. */
+    public static function counts(): array {
+        global $wpdb;
+        self::expire_holds();
+        $t = MCERB_Schema::bookings_table();
+        $out = [];
+        foreach (self::FILTERS as $k => $where) {
+            $out[$k] = (int) $wpdb->get_var("SELECT COUNT(*) FROM $t WHERE $where"); // phpcs:ignore WordPress.DB.PreparedSQL
+        }
+        return $out;
+    }
+
+    /** Delete for good: frees its time or places, removes the receipt file, sends no email. */
+    public static function delete(int $id): bool {
+        global $wpdb;
+        $row = self::get($id);
+        if (!$row) {
+            return false;
+        }
+        $wpdb->delete(MCERB_Schema::units_table(), ['booking_id' => $id, 'owner_kind' => 'booking']);
+        if ($row['receipt_file']) {
+            @unlink(MCERB_Receipts::dir() . '/' . $row['receipt_file']);
+        }
+        return (bool) $wpdb->delete(MCERB_Schema::bookings_table(), ['id' => $id]);
+    }
+
     public static function decide(int $id, string $status): bool {
         global $wpdb;
         $row = self::get($id);

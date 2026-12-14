@@ -25,6 +25,10 @@ class MCERB_Events {
             }
             return $t;
         });
+        add_filter('get_canonical_url', function ($url) {
+            $id = get_query_var('mcerb_event') ? self::by_slug((string) get_query_var('mcerb_event')) : 0;
+            return $id && !self::is_private($id) ? self::url($id, self::find_date($id, (string) get_query_var('mcerb_date'))) : $url; // shared links point at the Event, not the bare Event page
+        });
         add_action('template_redirect', [__CLASS__, 'old_links']);
         add_action('edit_form_after_title', [__CLASS__, 'address_box']);
         add_action('add_meta_boxes_' . self::TYPE, function () {

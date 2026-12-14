@@ -85,6 +85,12 @@ class MCERB_Account {
 
     /** Form posts and the email confirmation link, before the page is drawn. Fields are prefixed: WordPress reads a posted "name" as a post slug. */
     public static function handle() {
+        if (self::page_id() && is_page(self::page_id())) {
+            nocache_headers(); // its forms carry a nonce that a cached copy would serve stale
+            if (!defined('DONOTCACHEPAGE')) {
+                define('DONOTCACHEPAGE', true);
+            }
+        }
         if (isset($_GET['mcerb_verify'], $_GET['u'])) {
             $u = get_user_by('id', absint($_GET['u']));
             $t = (string) get_user_meta($u ? $u->ID : 0, self::TOKEN, true);
@@ -130,7 +136,7 @@ class MCERB_Account {
     }
 
     private static function register() {
-        if (self::post('website') !== '' || !self::allowed()) { // the hidden field only bots fill in
+        if (self::post('website') !== '') { // the hidden field only bots fill in
             self::$error = __('Too many new accounts from here. Try again in an hour.', 'mcerb');
             return;
         }
@@ -147,6 +153,10 @@ class MCERB_Account {
         }
         if (strlen($pw) < 8) {
             self::$error = __('Use a password of at least 8 characters.', 'mcerb');
+            return;
+        }
+        if (!self::allowed()) { // counted only once the form is valid, so typos don't lock a shared connection out
+            self::$error = __('Too many new accounts from here. Try again in an hour.', 'mcerb');
             return;
         }
         $base = sanitize_user(strstr($email, '@', true), true) ?: 'guest';
@@ -263,6 +273,9 @@ class MCERB_Account {
 
     private static function forms() {
         $view = isset($_GET['account']) ? sanitize_key(wp_unslash($_GET['account'])) : '';
+        if ($view === 'confirmed') {
+            echo '<p class="mcerb-ok" role="status">' . esc_html__('Your email is confirmed. Log in to see your bookings.', 'mcerb') . '</p>';
+        }
         $link = function (string $to, string $text, string $lead = '') {
             printf('<p class="mcerb-switch">%s<a href="%s">%s</a></p>', $lead ? esc_html($lead) . ' ' : '', esc_url(self::page_url($to ? ['account' => $to] : [])), esc_html($text));
         };

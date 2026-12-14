@@ -136,7 +136,7 @@ class MCERB_Rest {
             return new WP_Error('mcerb_status', __('This booking is no longer waiting for payment.', 'mcerb'), ['status' => 409]);
         }
         $methods = MCERB_Settings::methods();
-        $method = $row['pay_method'] ?: (count($methods) === 1 ? key($methods) : '');
+        $method = isset($methods[$row['pay_method']]) ? $row['pay_method'] : (count($methods) === 1 ? key($methods) : '');
         if ($methods && !isset($methods[$method])) {
             return new WP_Error('mcerb_method', __('Choose how you\'ll pay first.', 'mcerb'), ['status' => 400]);
         }

@@ -115,7 +115,7 @@ class MCERB_Frontend {
             <?php if ($b['status'] === 'pending' && !$b['receipt_file']) : ?>
               <h2 class="mcerb-h"><?php esc_html_e('Send your payment', 'mcerb'); ?></h2>
               <p class="mcerb-lede"><?php printf(esc_html__('Pay the exact total, then upload the receipt. We hold your booking until %s.', 'mcerb'), esc_html(wp_date('D, M j, g:i A', MCERB_Bookings::ts($b['hold_until'])))); ?></p>
-              <?php $methods = MCERB_Settings::methods(); $chosen = $b['pay_method'] ?: (count($methods) === 1 ? key($methods) : ''); ?>
+              <?php $methods = MCERB_Settings::methods(); $chosen = isset($methods[$b['pay_method']]) ? $b['pay_method'] : (count($methods) === 1 ? key($methods) : ''); // a method removed from Settings since then no longer counts ?>
               <?php if (count($methods) > 1) : ?>
                 <fieldset class="mcerb-methods"><legend class="mcerb-tk-step"><?php esc_html_e('Choose how you\'ll pay', 'mcerb'); ?></legend>
                   <?php foreach ($methods as $key => $label) : ?>

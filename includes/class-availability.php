@@ -13,8 +13,10 @@ class MCERB_Availability {
     /**
      * Hours of one Room on one local date.
      * $room: start_minute (0|30), hours (weekday 0=Sun => ['09:00','21:00'] or null), blocked (Y-m-d list).
-     * $taken: unit start timestamps already held, as array keys.
-     * Returns ['open' => bool, 'hours' => [['start','end','state','reason']]], state free|booked|closed.
+     * $taken: unit start timestamp => who holds it: true (a Room booking), or ['reason' => 'event', 'label' => name]
+     *         or ['reason' => 'block'].
+     * Returns ['open' => bool, 'hours' => [['start','end','state','reason','label']]], state free|booked|closed,
+     * reason ''|booked|event|block|too_soon|too_far.
      */
     public static function day(array $room, string $date, DateTimeZone $tz, int $now, array $taken, int $lead_minutes, int $ahead_days): array {
         $day = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $tz);
@@ -38,16 +40,80 @@ class MCERB_Availability {
             if ($too_far || $t < $earliest) {
                 $state = 'closed';
                 $reason = $too_far ? 'too_far' : 'too_soon';
+                $label = '';
             } elseif (isset($taken[$t]) || isset($taken[$t + self::UNIT])) {
                 $state = 'booked';
-                $reason = 'booked';
+                $hold = self::holder($taken[$t] ?? null, $taken[$t + self::UNIT] ?? null);
+                $reason = $hold['reason'];
+                $label = $hold['label'];
             } else {
                 $state = 'free';
                 $reason = '';
+                $label = '';
             }
-            $hours[] = ['start' => $t, 'end' => $t + 3600, 'state' => $state, 'reason' => $reason];
+            $hours[] = ['start' => $t, 'end' => $t + 3600, 'state' => $state, 'reason' => $reason, 'label' => $label];
         }
         return ['open' => true, 'hours' => $hours];
+    }
+
+    /** Units covering start..end, rounded outward to the half hour (an Event at 4:15 to 6:50 takes 4:00 to 7:00). */
+    public static function span_units(int $start, int $end): array {
+        $out = [];
+        for ($t = intdiv($start, self::UNIT) * self::UNIT; $t < $end; $t += self::UNIT) {
+            $out[] = $t;
+        }
+        return $out;
+    }
+
+    /**
+     * Can a Guest buy these Persons for one Event date? Returns '' or an error code:
+     * empty, too_many (over the per-purchase limit), unknown, ticket_sold_out, sold_out (the date's cap).
+     * $tickets: id => ['stock' => int, 0 = no limit]; $want: id => Persons; $sold: id => Persons already held;
+     * $cap: Persons per Event date, 0 = no cap; $max: Persons per purchase.
+     */
+    public static function check_tickets(array $tickets, array $want, array $sold, int $cap, int $max): string {
+        $want = array_filter(array_map('intval', $want), function ($n) { return $n > 0; });
+        $total = array_sum($want);
+        if (!$total) {
+            return 'empty';
+        }
+        if ($total > $max) {
+            return 'too_many';
+        }
+        foreach ($want as $id => $n) {
+            if (!isset($tickets[$id])) {
+                return 'unknown';
+            }
+            $stock = (int) ($tickets[$id]['stock'] ?? 0);
+            if ($stock && ($sold[$id] ?? 0) + $n > $stock) {
+                return 'ticket_sold_out';
+            }
+        }
+        if ($cap && array_sum($sold) + $total > $cap) {
+            return 'sold_out';
+        }
+        return '';
+    }
+
+    /** What to show for an Hour whose two halves may be held by different things. An Event's name wins, then Booked. */
+    private static function holder($a, $b): array {
+        $out = ['reason' => 'block', 'label' => ''];
+        foreach ([$a, $b] as $h) {
+            if ($h === null) {
+                continue;
+            }
+            if (!is_array($h)) {
+                $h = ['reason' => 'booked'];
+            }
+            $r = $h['reason'] ?? 'booked';
+            if ($r === 'event') {
+                return ['reason' => 'event', 'label' => (string) ($h['label'] ?? '')];
+            }
+            if ($r === 'booked') {
+                $out = ['reason' => 'booked', 'label' => ''];
+            }
+        }
+        return $out;
     }
 
     /** free: at least one free Hour; full: some Hours booked, none free; closed: nothing bookable. */

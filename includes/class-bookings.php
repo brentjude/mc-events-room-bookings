@@ -29,21 +29,30 @@ class MCERB_Bookings {
             return;
         }
         $in = implode(',', array_map('intval', $ids));
-        $wpdb->query("DELETE FROM $u WHERE booking_id IN ($in)"); // phpcs:ignore WordPress.DB.PreparedSQL
+        $wpdb->query("DELETE FROM $u WHERE owner_kind = 'booking' AND booking_id IN ($in)"); // phpcs:ignore WordPress.DB.PreparedSQL
         $wpdb->query($wpdb->prepare("UPDATE $b SET status = 'expired', updated_at = %s WHERE id IN ($in)", self::utc(time()))); // phpcs:ignore WordPress.DB.PreparedSQL
     }
 
-    /** Unit start timestamps held in a Room between two times, as array keys. */
+    /** Units held in a Room between two times: unit start => true (a booking) or what holds it, as MCERB_Availability::day wants. */
     public static function taken(int $room_id, int $from, int $to): array {
         global $wpdb;
         self::expire_holds($room_id);
-        $rows = $wpdb->get_col($wpdb->prepare(
-            'SELECT unit_start FROM ' . MCERB_Schema::units_table() . ' WHERE room_id = %d AND unit_start >= %s AND unit_start < %s',
+        $rows = $wpdb->get_results($wpdb->prepare(
+            'SELECT u.unit_start, u.owner_kind, d.event_id FROM ' . MCERB_Schema::units_table() . ' u
+             LEFT JOIN ' . MCERB_Schema::dates_table() . " d ON u.owner_kind = 'event_date' AND d.id = u.booking_id
+             WHERE u.room_id = %d AND u.unit_start >= %s AND u.unit_start < %s",
             $room_id, self::utc($from), self::utc($to)
-        ));
+        ), ARRAY_A);
         $taken = [];
         foreach ($rows as $r) {
-            $taken[self::ts($r)] = true;
+            $t = self::ts($r['unit_start']);
+            if ($r['owner_kind'] === 'event_date') {
+                $taken[$t] = ['reason' => 'event', 'label' => get_the_title((int) $r['event_id']), 'event_id' => (int) $r['event_id']];
+            } elseif ($r['owner_kind'] === 'block') {
+                $taken[$t] = ['reason' => 'block'];
+            } else {
+                $taken[$t] = true;
+            }
         }
         return $taken;
     }
@@ -167,7 +176,7 @@ class MCERB_Bookings {
             return false;
         }
         if ($status === 'declined') {
-            $wpdb->delete(MCERB_Schema::units_table(), ['booking_id' => $id]);
+            $wpdb->delete(MCERB_Schema::units_table(), ['booking_id' => $id, 'owner_kind' => 'booking']);
         }
         return (bool) $wpdb->update(MCERB_Schema::bookings_table(), ['status' => $status, 'updated_at' => self::utc(time())], ['id' => $id]);
     }

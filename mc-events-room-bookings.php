@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name:       Modern Chameleon Events + Room Bookings
+ * Plugin Name:       MC Events + Room Bookings
  * Description:       Hourly room bookings and event tickets, paid by manual transfer and confirmed by hand.
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Modern Chameleon
@@ -12,7 +12,7 @@
 
 defined('ABSPATH') || exit;
 
-define('MCERB_VERSION', '0.1.0');
+define('MCERB_VERSION', '0.2.0');
 define('MCERB_FILE', __FILE__);
 define('MCERB_DIR', plugin_dir_path(__FILE__));
 define('MCERB_URL', plugin_dir_url(__FILE__));
@@ -22,6 +22,9 @@ require_once MCERB_DIR . 'includes/class-schema.php';
 require_once MCERB_DIR . 'includes/class-settings.php';
 require_once MCERB_DIR . 'includes/class-rooms.php';
 require_once MCERB_DIR . 'includes/class-bookings.php';
+require_once MCERB_DIR . 'includes/class-units.php';
+require_once MCERB_DIR . 'includes/class-events.php';
+require_once MCERB_DIR . 'includes/class-blocks.php';
 require_once MCERB_DIR . 'includes/class-receipts.php';
 require_once MCERB_DIR . 'includes/class-rest.php';
 require_once MCERB_DIR . 'includes/class-frontend.php';
@@ -33,6 +36,8 @@ add_action('plugins_loaded', function () {
     MCERB_Schema::maybe_upgrade();
     MCERB_Settings::init();
     MCERB_Rooms::init();
+    MCERB_Events::init();
+    MCERB_Blocks::init();
     MCERB_Rest::init();
     MCERB_Frontend::init();
     MCERB_Admin::init();

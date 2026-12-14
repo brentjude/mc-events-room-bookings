@@ -1,4 +1,4 @@
-# Plan: Modern Chameleon Events + Room Bookings
+# Plan: MC Events + Room Bookings
 
 Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the plugin; each venue's values are typed into wp-admin.
 

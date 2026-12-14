@@ -13,6 +13,8 @@ class MCERB_Settings {
             'ahead_days'        => 60,
             'lead_minutes'      => 120,
             'book_page_id'      => 0,
+            'event_page_id'     => 0,
+            'max_persons'       => 10,
             'gcash_name'        => '',
             'gcash_number'      => '',
             'bank_name'         => '',
@@ -42,6 +44,7 @@ class MCERB_Settings {
         $out['ref_prefix'] = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $out['ref_prefix'])) ?: 'BK';
         $out['hold_hours'] = max(1, $out['hold_hours']);
         $out['ahead_days'] = max(1, $out['ahead_days']);
+        $out['max_persons'] = max(1, $out['max_persons']);
         return $out;
     }
 
@@ -55,14 +58,18 @@ class MCERB_Settings {
         echo '<div class="wrap"><h1>' . esc_html__('Booking settings', 'mcerb') . '</h1><form method="post" action="options.php">';
         settings_fields('mcerb_settings');
         echo '<h2>' . esc_html__('Bookings', 'mcerb') . '</h2><table class="form-table">';
-        $f('ref_prefix', __('Reference prefix', 'mcerb'), 'text', __('Room bookings get references like PREFIX-R-0001.', 'mcerb'));
+        $f('ref_prefix', __('Reference prefix', 'mcerb'), 'text', __('Room bookings get references like PREFIX-R-0001, Event purchases PREFIX-E-0001.', 'mcerb'));
         $f('currency', __('Currency symbol', 'mcerb'));
         $f('hold_hours', __('Hold (hours)', 'mcerb'), 'number', __('How long a place is kept while waiting for payment. It always ends 1 hour before the start.', 'mcerb'));
         $f('ahead_days', __('Book up to (days ahead)', 'mcerb'), 'number');
         $f('lead_minutes', __('Book at least (minutes before the start)', 'mcerb'), 'number');
         echo '<tr><th scope="row"><label for="mcerb-book_page_id">' . esc_html__('Booking page', 'mcerb') . '</label></th><td>';
         wp_dropdown_pages(['name' => self::OPTION . '[book_page_id]', 'id' => 'mcerb-book_page_id', 'selected' => (int) $s['book_page_id'], 'show_option_none' => __('Choose the page with the booking calendar', 'mcerb'), 'option_none_value' => 0]);
-        echo '</td></tr></table><h2>' . esc_html__('Payment details shown to Guests', 'mcerb') . '</h2><table class="form-table">';
+        echo '</td></tr><tr><th scope="row"><label for="mcerb-event_page_id">' . esc_html__('Event page', 'mcerb') . '</label></th><td>';
+        wp_dropdown_pages(['name' => self::OPTION . '[event_page_id]', 'id' => 'mcerb-event_page_id', 'selected' => (int) $s['event_page_id'], 'show_option_none' => __('Choose the page with the Event tickets', 'mcerb'), 'option_none_value' => 0]);
+        echo '</td></tr>';
+        $f('max_persons', __('Persons per Event purchase (most)', 'mcerb'), 'number');
+        echo '</table><h2>' . esc_html__('Payment details shown to Guests', 'mcerb') . '</h2><table class="form-table">';
         $f('gcash_name', __('GCash account name', 'mcerb'));
         $f('gcash_number', __('GCash number', 'mcerb'));
         $f('bank_name', __('Bank', 'mcerb'));

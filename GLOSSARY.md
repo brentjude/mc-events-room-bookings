@@ -1,4 +1,4 @@
-# Modern Chameleon Events + Room Bookings
+# MC Events + Room Bookings
 
 A WordPress plugin that lets a venue sell places at events and rent rooms by the hour, paid by manual transfer and confirmed by hand. Made to be reused across venues.
 

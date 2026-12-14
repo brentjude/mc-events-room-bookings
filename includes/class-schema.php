@@ -3,11 +3,16 @@ defined('ABSPATH') || exit;
 
 /** Tables, capability and the receipts folder. */
 class MCERB_Schema {
-    const DB_VERSION = '1';
+    const DB_VERSION = '2';
 
     public static function bookings_table(): string {
         global $wpdb;
         return $wpdb->prefix . 'mcerb_bookings';
+    }
+
+    public static function dates_table(): string {
+        global $wpdb;
+        return $wpdb->prefix . 'mcerb_event_dates';
     }
 
     public static function units_table(): string {
@@ -32,7 +37,10 @@ class MCERB_Schema {
         }
     }
 
-    /** All times are UTC. One units row per 30 minutes a booking holds; the primary key refuses double bookings. */
+    /**
+     * All times are UTC. One units row per 30 minutes of a Room that something holds; the primary key refuses every clash.
+     * owner_kind says what holds it: booking (booking_id = bookings.id), event_date (event_dates.id) or block (the Block post id).
+     */
     private static function create_tables() {
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -55,6 +63,10 @@ class MCERB_Schema {
   guest_phone varchar(40) NOT NULL DEFAULT '',
   guest_email varchar(190) NOT NULL DEFAULT '',
   user_id bigint(20) unsigned DEFAULT NULL,
+  event_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  date_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  persons smallint(5) unsigned NOT NULL DEFAULT 0,
+  items text NULL,
   receipt_file varchar(190) NOT NULL DEFAULT '',
   receipt_at datetime DEFAULT NULL,
   note text NULL,
@@ -64,14 +76,26 @@ class MCERB_Schema {
   UNIQUE KEY token (token),
   KEY status_hold (status,hold_until),
   KEY room_starts (room_id,starts_at),
-  KEY guest_email (guest_email)
+  KEY guest_email (guest_email),
+  KEY date_status (date_id,status)
 ) $c;");
         dbDelta("CREATE TABLE $u (
   room_id bigint(20) unsigned NOT NULL,
   unit_start datetime NOT NULL,
   booking_id bigint(20) unsigned NOT NULL,
+  owner_kind varchar(12) NOT NULL DEFAULT 'booking',
   PRIMARY KEY  (room_id,unit_start),
-  KEY booking_id (booking_id)
+  KEY booking_id (booking_id),
+  KEY owner (owner_kind,booking_id)
+) $c;");
+        dbDelta("CREATE TABLE {$wpdb->prefix}mcerb_event_dates (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  event_id bigint(20) unsigned NOT NULL,
+  starts_at datetime NOT NULL,
+  ends_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY event_starts (event_id,starts_at),
+  KEY starts (starts_at)
 ) $c;");
         update_option('mcerb_db_version', self::DB_VERSION);
     }

@@ -66,5 +66,28 @@ check(MCERB_Availability::units([$h('10:00'), $h('09:00')]) === [$h('09:00'), $h
 check(MCERB_Availability::hold_until($now, $now + 100 * 3600, 24) === $now + 24 * 3600, 'Hold is 24 hours when the start is far');
 check(MCERB_Availability::hold_until($now, $now + 5 * 3600, 24) === $now + 4 * 3600, 'Hold ends 1 hour before a near start');
 
+// Who holds an Hour (milestone 2)
+$ev = [$h('09:00') => ['reason' => 'event', 'label' => 'Quiz night'], $h('09:30') => ['reason' => 'event', 'label' => 'Quiz night'],
+       $h('10:00') => ['reason' => 'block'], $h('10:30') => ['reason' => 'block'],
+       $h('11:00') => true, $h('11:30') => ['reason' => 'block'], $h('12:30') => ['reason' => 'event', 'label' => 'Talk']];
+$e = MCERB_Availability::day($room, '2026-12-15', $tz, $now, $ev, 120, 60);
+check($e['hours'][0]['reason'] === 'event' && $e['hours'][0]['label'] === 'Quiz night', 'an Event Hour shows its name');
+check($e['hours'][1]['reason'] === 'block' && $e['hours'][1]['label'] === '', 'a Block shows no name');
+check($e['hours'][2]['reason'] === 'booked', 'booking beats Block in a shared Hour');
+check($e['hours'][3]['reason'] === 'event' && $e['hours'][3]['state'] === 'booked', 'half an Hour held by an Event makes it Unavailable');
+check(MCERB_Availability::check_run($e, [$h('09:00')], 1) === 'not_free', 'an Event Hour cannot be booked');
+
+// Event spans and Persons
+check(MCERB_Availability::span_units($h('16:15'), $h('18:50')) === [$h('16:00'), $h('16:30'), $h('17:00'), $h('17:30'), $h('18:00'), $h('18:30')], 'Event time rounds outward to units');
+check(MCERB_Availability::span_units($h('16:00'), $h('17:00')) === [$h('16:00'), $h('16:30')], 'an on-the-hour Event takes exactly its units');
+$tk = ['a' => ['stock' => 0], 'b' => ['stock' => 5]];
+check(MCERB_Availability::check_tickets($tk, ['a' => 2, 'b' => 1], [], 0, 10) === '', 'Persons within limits are fine');
+check(MCERB_Availability::check_tickets($tk, ['a' => 0], [], 0, 10) === 'empty', 'no Persons is empty');
+check(MCERB_Availability::check_tickets($tk, ['a' => 11], [], 0, 10) === 'too_many', 'per-purchase limit');
+check(MCERB_Availability::check_tickets($tk, ['x' => 1], [], 0, 10) === 'unknown', 'unknown Ticket type refused');
+check(MCERB_Availability::check_tickets($tk, ['b' => 2], ['b' => 4], 0, 10) === 'ticket_sold_out', 'Ticket type stock');
+check(MCERB_Availability::check_tickets($tk, ['a' => 2], ['a' => 3, 'b' => 4], 8, 10) === 'sold_out', 'cap per Event date counts every Ticket type');
+check(MCERB_Availability::check_tickets($tk, ['a' => 2], ['a' => 3, 'b' => 4], 9, 10) === '', 'the last places up to the cap can be bought');
+
 echo $fails ? "\n$fails failed\n" : "\nall passed\n";
 exit($fails ? 1 : 0);

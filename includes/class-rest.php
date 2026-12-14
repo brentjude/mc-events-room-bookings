@@ -57,7 +57,11 @@ class MCERB_Rest {
             $date = $d->format('Y-m-d');
             $days[$date] = MCERB_Availability::day_state(MCERB_Availability::day($room, $date, $tz, time(), $taken, $lead, $ahead));
         }
-        return ['month' => $req['month'], 'today' => wp_date('Y-m-d'), 'days' => $days];
+        $events = [];
+        foreach (MCERB_Events::upcoming() as $d) {
+            $events[wp_date('Y-m-d', $d['start'])] = true;
+        }
+        return ['month' => $req['month'], 'today' => wp_date('Y-m-d'), 'days' => $days, 'events' => array_keys($events)];
     }
 
     public static function day(WP_REST_Request $req) {
@@ -66,10 +70,10 @@ class MCERB_Rest {
             return $room;
         }
         $day = MCERB_Bookings::day($room, $req['date']);
-        $reasons = ['booked' => __('Booked', 'mcerb'), 'too_soon' => __('Closed', 'mcerb'), 'too_far' => __('Closed', 'mcerb')];
+        $reasons = ['booked' => __('Booked', 'mcerb'), 'block' => __('Unavailable', 'mcerb'), 'too_soon' => __('Closed', 'mcerb'), 'too_far' => __('Closed', 'mcerb')];
         $hours = array_map(function ($h) use ($reasons) {
             return ['start' => $h['start'], 'label' => self::time_label($h['start']), 'end_label' => self::time_label($h['end']),
-                    'state' => $h['state'], 'reason' => $reasons[$h['reason']] ?? ''];
+                    'state' => $h['state'], 'reason' => $h['reason'] === 'event' ? $h['label'] : ($reasons[$h['reason']] ?? '')];
         }, $day['hours']);
         $d = DateTimeImmutable::createFromFormat('!Y-m-d', $req['date'], wp_timezone());
         return [

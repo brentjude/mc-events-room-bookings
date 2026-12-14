@@ -295,6 +295,22 @@
     update();
   }
 
+  // Next events carousel: native scroll-snap track (swipe works on its own); arrows and dots scroll it
+  function initNext(root) {
+    var track = root.querySelector('.mcerb-next-track'), dots = root.querySelectorAll('.mcerb-next-dot');
+    if (!dots.length) return;
+    var smooth = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    function at() { return Math.round(track.scrollLeft / track.clientWidth); }
+    var cur = 0;
+    function mark(i) { cur = i; dots.forEach(function (d, k) { if (k === i) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); }); }
+    function go(i) { i = (i + dots.length) % dots.length; mark(i); track.scrollTo({ left: i * track.clientWidth, behavior: smooth }); }
+    root.querySelector('.mcerb-next-prev').addEventListener('click', function () { go(cur - 1); });
+    root.querySelector('.mcerb-next-next').addEventListener('click', function () { go(cur + 1); });
+    dots.forEach(function (d, i) { d.addEventListener('click', function () { go(i); }); });
+    var settle;
+    track.addEventListener('scroll', function () { clearTimeout(settle); settle = setTimeout(function () { mark(at()); }, 150); }, { passive: true }); // swipes
+  }
+
   function init(scope) {
     (scope || document).querySelectorAll('.mcerb-tickets').forEach(function (n) {
       if (n.getAttribute('data-ready')) return;
@@ -305,6 +321,11 @@
       if (n.getAttribute('data-ready')) return;
       n.setAttribute('data-ready', '1');
       new Calendar(n);
+    });
+    (scope || document).querySelectorAll('.mcerb-next').forEach(function (n) {
+      if (n.getAttribute('data-ready')) return;
+      n.setAttribute('data-ready', '1');
+      initNext(n);
     });
     (scope || document).querySelectorAll('.mcerb-pay').forEach(function (n) {
       if (n.getAttribute('data-ready')) return;
@@ -318,7 +339,7 @@
   // Elementor editor preview renders widgets after load
   window.addEventListener('elementor/frontend/init', function () {
     if (window.elementorFrontend && elementorFrontend.hooks) {
-      ['mcerb-booking-calendar', 'mcerb-event-tickets'].forEach(function (w) {
+      ['mcerb-booking-calendar', 'mcerb-event-tickets', 'mcerb-next-event'].forEach(function (w) {
         elementorFrontend.hooks.addAction('frontend/element_ready/' + w + '.default', function ($el) { init($el[0]); });
       });
     }

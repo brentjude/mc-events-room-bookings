@@ -3,7 +3,7 @@ defined('ABSPATH') || exit;
 
 /**
  * Event shortcodes, also wrapped as Elementor widgets:
- * [mcerb_next_event category=""]  the soonest upcoming Event date, as a hero;
+ * [mcerb_next_event category="" count="1"]  the next Events (one slide each, a carousel above 1), as a hero;
  * [mcerb_events category=""]      upcoming Events with category filters (?category=slug);
  * [mcerb_tickets]                 one Event (?event=ID&date=ID): dates, Ticket types, Persons, details. Shows the pay
  *                                 step when the URL carries a pay token, and the Events list when no Event is chosen.
@@ -45,28 +45,53 @@ class MCERB_Events_Front {
     }
 
     public static function next_event($atts = []): string {
-        self::assets();
-        $atts = shortcode_atts(['category' => '', 'label' => __('Next event', 'mcerb')], (array) $atts, 'mcerb_next_event');
-        $next = MCERB_Events::upcoming(sanitize_title($atts['category']), 1);
-        if (!$next) {
+        self::assets(true);
+        $atts = shortcode_atts(['category' => '', 'label' => __('Next event', 'mcerb'), 'count' => 1], (array) $atts, 'mcerb_next_event');
+        $count = max(1, min(6, (int) $atts['count']));
+        $slides = [];
+        foreach (MCERB_Events::upcoming(sanitize_title($atts['category'])) as $d) {
+            if (!isset($slides[$d['event_id']])) { // one slide per Event: its soonest date
+                $slides[$d['event_id']] = $d;
+            }
+            if (count($slides) === $count) {
+                break;
+            }
+        }
+        if (!$slides) {
             return '';
         }
-        $d = $next[0];
-        $e = MCERB_Events::config($d['event_id']);
-        $url = MCERB_Events::url($e['id'], $d['id']);
+        $n = count($slides);
         ob_start(); ?>
-        <section class="mcerb mcerb-next" aria-labelledby="mcerb-next-<?php echo (int) $d['id']; ?>">
-          <?php if ($e['poster']) : ?>
-            <a class="mcerb-next-poster" href="<?php echo esc_url($url); ?>" tabindex="-1" aria-hidden="true"><img src="<?php echo esc_url($e['poster']); ?>" alt="" loading="eager"></a>
-          <?php endif; ?>
-          <div class="mcerb-next-body">
-            <p class="mcerb-eyebrow"><?php echo esc_html($atts['label']); ?><?php echo $e['cats'] ? ' · ' . esc_html(self::cats($e)) : ''; ?></p>
-            <h2 class="mcerb-next-title" id="mcerb-next-<?php echo (int) $d['id']; ?>"><a href="<?php echo esc_url($url); ?>"><?php echo esc_html($e['title']); ?></a></h2>
-            <p class="mcerb-ev-when"><?php echo esc_html(MCERB_Events::when($d)); ?></p>
-            <?php if ($e['excerpt']) : ?><p class="mcerb-next-text"><?php echo esc_html($e['excerpt']); ?></p><?php endif; ?>
-            <p class="mcerb-ev-price"><?php echo esc_html(self::price_line($e, $d['id'])); ?></p>
-            <p><a class="mcerb-btn" href="<?php echo esc_url($url); ?>"><?php echo esc_html($e['tickets'] ? __('Get tickets', 'mcerb') : __('See details', 'mcerb')); ?></a></p>
+        <section class="mcerb mcerb-next<?php echo $n > 1 ? ' is-carousel' : ''; ?>" aria-roledescription="carousel" aria-label="<?php echo esc_attr($atts['label']); ?>">
+          <div class="mcerb-next-track">
+          <?php $i = 0; foreach ($slides as $d) : $i++;
+            $e = MCERB_Events::config($d['event_id']);
+            $url = MCERB_Events::url($e['id'], $d['id']); ?>
+            <article class="mcerb-next-slide" aria-roledescription="slide" aria-label="<?php echo esc_attr(sprintf(__('%1$d of %2$d', 'mcerb'), $i, $n)); ?>">
+              <?php if ($e['poster']) : ?>
+                <div class="mcerb-next-bg" style="background-image:url('<?php echo esc_url($e['poster']); ?>')" aria-hidden="true"></div>
+                <a class="mcerb-next-poster" href="<?php echo esc_url($url); ?>" tabindex="-1" aria-hidden="true"><img src="<?php echo esc_url($e['poster']); ?>" alt="" loading="<?php echo $i === 1 ? 'eager' : 'lazy'; ?>"></a>
+              <?php endif; ?>
+              <div class="mcerb-next-body">
+                <p class="mcerb-eyebrow"><?php echo esc_html(implode(' · ', array_filter([$i === 1 ? $atts['label'] : '', self::cats($e)]))); ?></p>
+                <h2 class="mcerb-next-title"><a href="<?php echo esc_url($url); ?>"><?php echo esc_html($e['title']); ?></a></h2>
+                <p class="mcerb-ev-when"><?php echo esc_html(MCERB_Events::when($d)); ?></p>
+                <?php if ($e['excerpt']) : ?><p class="mcerb-next-text"><?php echo esc_html($e['excerpt']); ?></p><?php endif; ?>
+                <p class="mcerb-ev-price"><?php echo esc_html(self::price_line($e, $d['id'])); ?></p>
+                <p><a class="mcerb-btn" href="<?php echo esc_url($url); ?>"><?php echo esc_html($e['tickets'] ? __('Get tickets', 'mcerb') : __('See details', 'mcerb')); ?></a></p>
+              </div>
+            </article>
+          <?php endforeach; ?>
           </div>
+          <?php if ($n > 1) : ?>
+            <div class="mcerb-next-nav">
+              <button type="button" class="mcerb-next-prev" aria-label="<?php esc_attr_e('Previous event', 'mcerb'); ?>">&#8249;</button>
+              <?php for ($k = 1; $k <= $n; $k++) : ?>
+                <button type="button" class="mcerb-next-dot" aria-label="<?php echo esc_attr(sprintf(__('Event %d', 'mcerb'), $k)); ?>"<?php echo $k === 1 ? ' aria-current="true"' : ''; ?>></button>
+              <?php endfor; ?>
+              <button type="button" class="mcerb-next-next" aria-label="<?php esc_attr_e('Next event', 'mcerb'); ?>">&#8250;</button>
+            </div>
+          <?php endif; ?>
         </section>
         <?php
         return ob_get_clean();

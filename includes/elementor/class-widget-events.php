@@ -34,13 +34,14 @@ class MCERB_Widget_Next_Event extends MCERB_Widget_Event_Base {
         $this->start_controls_section('content', ['label' => __('Next event', 'mcerb')]);
         $this->add_control('label', ['label' => __('Label', 'mcerb'), 'type' => \Elementor\Controls_Manager::TEXT, 'default' => __('Next event', 'mcerb')]);
         $this->category_control();
+        $this->add_control('count', ['label' => __('How many Events', 'mcerb'), 'type' => \Elementor\Controls_Manager::NUMBER, 'min' => 1, 'max' => 6, 'default' => 1, 'description' => __('More than 1 makes a carousel.', 'mcerb')]);
         $this->end_controls_section();
         $this->style_controls();
     }
 
     protected function render() {
         $s = $this->get_settings_for_display();
-        echo MCERB_Events_Front::next_event(['label' => $s['label'], 'category' => $s['category']]); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside
+        echo MCERB_Events_Front::next_event(['label' => $s['label'], 'category' => $s['category'], 'count' => $s['count'] ?? 1]); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside
     }
 }
 

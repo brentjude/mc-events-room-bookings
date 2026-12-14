@@ -68,6 +68,18 @@ _Avoid_: Payment option, channel, mode
 A code a Guest types to lower the price, either a percentage off or a fixed amount off.
 _Avoid_: Coupon, voucher, discount code
 
+**Booking** (admin screens only):
+Either a **Room booking** or an **Event purchase**, when admins see them together, as on the Bookings screen and the Calendar. Guest pages keep the two names apart.
+_Avoid_: Order, reservation, entry
+
+**Booking status**:
+Where a **Booking** stands: Waiting for payment, Confirmed, Declined, or Expired (its **Hold** ran out). Only Waiting for payment and Confirmed hold time or places.
+_Avoid_: Pending (in admin text), state
+
+**Delete** (a Booking):
+Removing a **Booking** for good, with its receipt, sending no email. Unlike Decline, which keeps it as Declined and tells the Guest.
+_Avoid_: Remove, purge, cancel
+
 **Hold**:
 The time a **Room booking** or **Event purchase** keeps its place while the venue waits for payment: 24 hours, or until 1 hour before the start, whichever comes first.
 _Avoid_: Reservation window, pending period

@@ -73,9 +73,8 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 
 ## Admin
 - Screens:
-  - Calendar: every Room booking, Block and Event;
-  - Waiting for payment: each with its receipt and Confirm or Decline;
-  - Bookings and purchases: search and CSV export;
+  - Bookings (was Waiting for payment, 2026-12-14): Room bookings and Event purchases in one table (Reference, Guest, Type, When, Total with Payment method, Status with the receipt, actions), status filters with counts (Waiting for payment first, Confirmed, Declined or expired, All), one search over Reference, name, email and mobile, soonest first, 50 a page; the menu shows how many are waiting. Confirm, Decline, and Delete (for good, with the receipt, no email, after a confirm box). CSV export later;
+  - Calendar (2026-12-14): one month, Previous / Today / Next; each day lists chips with the time: Room bookings (confirmed solid, waiting outlined), Events (with Persons sold), Private events (locked), Blocks; declined and expired left out; a chip opens the booking or the edit screen; a legend; "+N more" when a day is full;
   - Rooms;
   - Events;
   - Promo codes;
@@ -104,8 +103,9 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 1. **Room bookings, manual payment** (done, 0.1.0): Rooms, the availability engine, the calendar (month, day, Hour boxes, name, mobile, email), the pay step (payment details, Reference, receipt upload), the Waiting for payment list with Confirm and Decline, the Unavailable reasons Booked and Closed, the `[mcerb_booking]` shortcode and the Booking calendar Elementor widget.
 2. **Blocks and Events** (done, 0.2.0): Events, Event dates (one by one or repeating weekly), Event categories, Ticket types with Persons, the cap and stock rules, Event purchases with the same pay step (a ₱0 purchase confirms straight away), Blocks, Events and Blocks holding Room time (an Event date that clashes with a Room booking doesn't block, and the admin is told which Reference), the Unavailable reasons Event and Blocked, Event dots on the month, the `[mcerb_next_event]`, `[mcerb_events]` and `[mcerb_tickets]` shortcodes and their Elementor widgets.
 3. **Event screen and Payment method** (done, 0.3.0): Private events, Event fee, the new Event edit screen (dates and Ticket types as rows with "+"), Payment method on the pay step, Settings in tabs with Notifications, the two first emails.
-4. Promo codes, Guest accounts and My bookings (with the "set your password" email), Guest cancel, Credit.
-5. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
+4. **Admin Bookings and Calendar** (0.4.0): the Bookings screen, Delete, the Calendar screen.
+5. Promo codes, Guest accounts and My bookings (with the "set your password" email), Guest cancel, Credit.
+6. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
 
 ## Running the tests
 - `php tests/availability-test.php`

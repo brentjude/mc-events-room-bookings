@@ -31,7 +31,7 @@ class MCERB_Admin {
         $submenu['mcerb'] = array_merge(array_values($top), array_values(array_diff_key($submenu['mcerb'], $top)));
     }
 
-    private static function status_label(string $s): string {
+    public static function status_label(string $s): string {
         return [
             'pending' => __('Waiting for payment', 'mcerb'),
             'confirmed' => __('Confirmed', 'mcerb'),

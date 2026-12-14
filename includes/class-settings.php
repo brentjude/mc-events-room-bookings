@@ -14,6 +14,7 @@ class MCERB_Settings {
             'lead_minutes'      => 120,
             'book_page_id'      => 0,
             'event_page_id'     => 0,
+            'account_page_id'   => 0,
             'max_persons'       => 10,
             'gcash_name'        => '',
             'gcash_number'      => '',
@@ -108,6 +109,10 @@ class MCERB_Settings {
         wp_dropdown_pages(['name' => self::OPTION . '[book_page_id]', 'id' => 'mcerb-book_page_id', 'selected' => (int) $s['book_page_id'], 'show_option_none' => __('Choose the page with the booking calendar', 'mcerb'), 'option_none_value' => 0]);
         echo '</td></tr><tr><th scope="row"><label for="mcerb-event_page_id">' . esc_html__('Event page', 'mcerb') . '</label></th><td>';
         wp_dropdown_pages(['name' => self::OPTION . '[event_page_id]', 'id' => 'mcerb-event_page_id', 'selected' => (int) $s['event_page_id'], 'show_option_none' => __('Choose the page with the Event tickets', 'mcerb'), 'option_none_value' => 0]);
+        echo '<p class="description">' . esc_html__('Events get addresses like /events/paint-your-mug/: the Event page\'s parent page, else the Event page itself, then the Event\'s slug.', 'mcerb') . '</p>';
+        echo '</td></tr><tr><th scope="row"><label for="mcerb-account_page_id">' . esc_html__('My bookings page', 'mcerb') . '</label></th><td>';
+        wp_dropdown_pages(['name' => self::OPTION . '[account_page_id]', 'id' => 'mcerb-account_page_id', 'selected' => (int) $s['account_page_id'], 'show_option_none' => __('The page at /my-bookings/', 'mcerb'), 'option_none_value' => 0]);
+        echo '<p class="description">' . esc_html__('The page with the My bookings widget: log in, create an account, and the Guest\'s bookings.', 'mcerb') . '</p>';
         echo '</td></tr>';
         $f('max_persons', __('Persons per Event purchase (most)', 'mcerb'), 'number');
         echo '</table>';

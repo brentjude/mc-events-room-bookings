@@ -74,3 +74,31 @@ class MCERB_Widget_Booking extends \Elementor\Widget_Base {
         echo MCERB_Frontend::render(['room' => (int) $this->get_settings_for_display('room')]); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside
     }
 }
+
+/** Elementor widget around [mcerb_account]: log in, create an account, and the Guest's bookings. */
+class MCERB_Widget_Account extends MCERB_Widget_Booking {
+
+    public function get_name() {
+        return 'mcerb-account';
+    }
+
+    public function get_title() {
+        return __('My bookings', 'mcerb');
+    }
+
+    public function get_icon() {
+        return 'eicon-lock-user';
+    }
+
+    public function get_keywords() {
+        return ['account', 'login', 'register', 'my bookings'];
+    }
+
+    protected function register_controls() {
+        $this->style_controls();
+    }
+
+    protected function render() {
+        echo MCERB_Account::render(); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside
+    }
+}

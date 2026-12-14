@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       MC Events + Room Bookings
  * Description:       Hourly room bookings and event tickets, paid by manual transfer and confirmed by hand.
- * Version:           0.4.0
+ * Version:           0.5.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Modern Chameleon
@@ -12,7 +12,7 @@
 
 defined('ABSPATH') || exit;
 
-define('MCERB_VERSION', '0.4.0');
+define('MCERB_VERSION', '0.5.0');
 define('MCERB_FILE', __FILE__);
 define('MCERB_DIR', plugin_dir_path(__FILE__));
 define('MCERB_URL', plugin_dir_url(__FILE__));
@@ -31,6 +31,7 @@ require_once MCERB_DIR . 'includes/class-receipts.php';
 require_once MCERB_DIR . 'includes/class-rest.php';
 require_once MCERB_DIR . 'includes/class-frontend.php';
 require_once MCERB_DIR . 'includes/class-admin.php';
+require_once MCERB_DIR . 'includes/class-account.php';
 
 register_activation_hook(__FILE__, ['MCERB_Schema', 'activate']);
 
@@ -45,11 +46,13 @@ add_action('plugins_loaded', function () {
     MCERB_Rest::init();
     MCERB_Frontend::init();
     MCERB_Admin::init();
+    MCERB_Account::init();
 });
 
 add_action('elementor/widgets/register', function ($widgets) {
     require_once MCERB_DIR . 'includes/elementor/class-widget-booking.php';
     $widgets->register(new MCERB_Widget_Booking());
+    $widgets->register(new MCERB_Widget_Account());
     require_once MCERB_DIR . 'includes/elementor/class-widget-events.php';
     $widgets->register(new MCERB_Widget_Next_Event());
     $widgets->register(new MCERB_Widget_Events());

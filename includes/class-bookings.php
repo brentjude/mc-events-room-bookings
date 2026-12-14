@@ -140,7 +140,7 @@ class MCERB_Bookings {
             'persons' => array_sum(array_column($items, 'persons')), 'items' => wp_json_encode($items),
             'amount' => round($amount, 2), 'status' => $free ? 'confirmed' : 'pending',
             'hold_until' => self::utc($free ? $now : MCERB_Availability::hold_until($now, $date['start'], (int) MCERB_Settings::get('hold_hours'))),
-            'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email,
+            'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email, 'user_id' => get_current_user_id() ?: null,
             'created_at' => self::utc($now), 'updated_at' => self::utc($now),
         ]);
         if (!$ok) {
@@ -196,7 +196,7 @@ class MCERB_Bookings {
             'token' => bin2hex(random_bytes(16)), 'kind' => 'room', 'room_id' => $room_id,
             'starts_at' => self::utc($first), 'ends_at' => self::utc($first + $hours * 3600), 'hours' => $hours,
             'amount' => round($room['price'] * $hours, 2), 'status' => 'pending', 'hold_until' => self::utc($hold),
-            'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email,
+            'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email, 'user_id' => get_current_user_id() ?: null,
             'created_at' => self::utc($now), 'updated_at' => self::utc($now),
         ]);
         $id = (int) $wpdb->insert_id;

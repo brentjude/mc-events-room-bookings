@@ -174,3 +174,26 @@
 @media (prefers-reduced-motion: reduce) {
   .mcerb.mcerb * { transition: none !important; transform: none !important; }
 }
+
+/* My bookings: log in, create an account, the Guest's bookings */
+.mcerb.mcerb-account { max-width: 720px; }
+.mcerb.mcerb .mcerb-acct-form { display: grid; gap: 16px; max-width: 440px; margin: 0 0 16px; }
+.mcerb.mcerb .mcerb-acct-form .mcerb-btn { justify-self: start; }
+.mcerb.mcerb .mcerb-pw { position: relative; display: block; }
+.mcerb.mcerb .mcerb-pw input { padding-right: 80px; }
+.mcerb.mcerb .mcerb-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); min-height: 44px; min-width: 64px; padding: 0 10px; border: 0; background: transparent; color: var(--mcerb-ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.mcerb.mcerb .mcerb-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.mcerb.mcerb .mcerb-switch { margin: 0 0 8px; }
+.mcerb.mcerb .mcerb-alert, .mcerb.mcerb .mcerb-ok { padding: 12px 16px; border-left: 4px solid var(--mcerb-accent); background: var(--mcerb-surface); margin: 0 0 16px; }
+.mcerb.mcerb .mcerb-alert { border-color: var(--mcerb-error); color: var(--mcerb-error); }
+.mcerb.mcerb .mcerb-acct-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; margin-bottom: 16px; }
+.mcerb.mcerb .mcerb-verify p { margin: 0; }
+.mcerb.mcerb .mcerb-link { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.mcerb.mcerb .mcerb-mine { list-style: none; margin: 0 0 24px; padding: 0; }
+.mcerb.mcerb .mcerb-mine p { margin: 0 0 4px; }
+.mcerb.mcerb .mcerb-mine-what { font-weight: 600; color: var(--mcerb-ink); }
+.mcerb.mcerb .mcerb-st { display: inline-block; margin-right: 8px; padding: 2px 10px; border-radius: 999px; background: var(--mcerb-line); color: var(--mcerb-ink); font-size: 13px; font-weight: 600; }
+.mcerb.mcerb .mcerb-st-confirmed { background: var(--mcerb-accent); color: var(--mcerb-on-accent); }
+.mcerb.mcerb.mcerb-account .mcerb-h { font-size: 1.5rem; line-height: 1.25; }
+.mcerb.mcerb .mcerb-acct-form { margin-top: 16px; }
+.mcerb.mcerb-account a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }

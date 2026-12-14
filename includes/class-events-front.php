@@ -5,7 +5,7 @@ defined('ABSPATH') || exit;
  * Event shortcodes, also wrapped as Elementor widgets:
  * [mcerb_next_event category="" count="1"]  the next Events (one slide each, a carousel above 1), as a hero;
  * [mcerb_events category=""]      upcoming Events with category filters (?category=slug);
- * [mcerb_tickets]                 one Event (?event=ID&date=ID): dates, Ticket types, Persons, details. Shows the pay
+ * [mcerb_tickets]                 one Event (/events/slug/date/, or ?event=ID&date=ID): dates, Ticket types, Persons, details. Shows the pay
  *                                 step when the URL carries a pay token, and the Events list when no Event is chosen.
  */
 class MCERB_Events_Front {
@@ -164,13 +164,14 @@ class MCERB_Events_Front {
         if (!empty($_GET['mcerb_pay'])) {
             return MCERB_Frontend::render();
         }
-        $event_id = isset($_GET['event']) ? absint($_GET['event']) : 0;
+        $slug = (string) get_query_var('mcerb_event');
+        $event_id = $slug !== '' ? MCERB_Events::by_slug($slug) : (isset($_GET['event']) ? absint($_GET['event']) : 0);
         if (!$event_id || get_post_type($event_id) !== MCERB_Events::TYPE || get_post_status($event_id) !== 'publish' || MCERB_Events::is_private($event_id)) {
             return self::events();
         }
         $e = MCERB_Events::config($event_id);
         $dates = MCERB_Events::dates($event_id, true);
-        $want = isset($_GET['date']) ? absint($_GET['date']) : 0;
+        $want = $slug !== '' ? MCERB_Events::find_date($event_id, (string) get_query_var('mcerb_date')) : (isset($_GET['date']) ? absint($_GET['date']) : 0);
         $date = $dates[0] ?? null;
         foreach ($dates as $d) {
             if ($d['id'] === $want) {
@@ -199,7 +200,7 @@ class MCERB_Events_Front {
               <h2 class="mcerb-tk-step"><?php esc_html_e('Pick a date', 'mcerb'); ?></h2>
               <div class="mcerb-tk-dates">
                 <?php foreach ($dates as $d) : $l = MCERB_Events::left($e, $d['id']); ?>
-                  <a class="mcerb-tk-date<?php echo $l === 0 ? ' is-out' : ''; ?>" href="<?php echo esc_url(add_query_arg('date', $d['id'])); ?>" <?php echo $d['id'] === $date['id'] ? 'aria-current="true"' : ''; ?>>
+                  <a class="mcerb-tk-date<?php echo $l === 0 ? ' is-out' : ''; ?>" href="<?php echo esc_url(MCERB_Events::url($event_id, $d['id'])); ?>" <?php echo $d['id'] === $date['id'] ? 'aria-current="true"' : ''; ?>>
                     <strong><?php echo esc_html(wp_date('D, M j', $d['start'])); ?></strong>
                     <span><?php echo esc_html($l === 0 ? __('Sold out', 'mcerb') : MCERB_Rest::time_label($d['start'])); ?></span>
                   </a>

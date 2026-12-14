@@ -30,6 +30,10 @@ _Avoid_: Hold, blackout
 A happening at the venue with one or more **Event dates**, one or more **Ticket types** and a cap on **Persons**. It can make chosen **Rooms**' Hours Unavailable while it runs. Public unless it is a **Private event**.
 _Avoid_: Activity, class, workshop (as the general term)
 
+**Event address**:
+The web address of one **Event**, made from its name: /events/paint-your-mug/, and /events/paint-your-mug/2026-12-19/ for one **Event date** (with the time added when the Event runs twice that day). The name part can be edited on the Event screen.
+_Avoid_: Event link, URL, slug (in Guest-facing text)
+
 **Event date**:
 One date and time an **Event** runs. A repeating Event has many; places and sales count per Event date.
 _Avoid_: Occurrence, instance, session
@@ -95,6 +99,18 @@ _Avoid_: Booking ID, order number
 **Guest**:
 The person who books a **Room** or makes an **Event purchase**.
 _Avoid_: Customer, client, user, member
+
+**Guest account**:
+A login a **Guest** makes themself on the My bookings page with their name, mobile, email and a password. Never made for them by a booking. Optional: Guests can always book without one.
+_Avoid_: Customer account, member, profile, user (in Guest-facing text)
+
+**My bookings**:
+The page where a Guest logs in, makes a **Guest account** or resets a password, and then sees their **Room bookings** and **Event purchases**, Upcoming and Past.
+_Avoid_: My account, dashboard, profile
+
+**Confirmed email**:
+The email of a **Guest account** once the Guest has opened the link sent to it. Bookings made with that email before the account existed show in My bookings only after this; bookings made while logged in show at once.
+_Avoid_: Verified user, activated account
 
 **Venue staff**:
 A person at the venue who confirms or declines payments, adds **Blocks** and books for walk-ins, but can't change prices, Rooms or settings.

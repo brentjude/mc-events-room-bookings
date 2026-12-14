@@ -41,15 +41,21 @@ class MCERB_Frontend {
                 'persons'   => __('Persons', 'mcerb'),
                 'free'      => __('Free', 'mcerb'),
                 'sending'   => __('Sending...', 'mcerb'),
+                'show'      => __('Show', 'mcerb'),
+                'hide'      => __('Hide', 'mcerb'),
                 'weekdays'  => [__('Sun', 'mcerb'), __('Mon', 'mcerb'), __('Tue', 'mcerb'), __('Wed', 'mcerb'), __('Thu', 'mcerb'), __('Fri', 'mcerb'), __('Sat', 'mcerb')],
             ],
         ]);
     }
 
-    public static function pay_url(string $token, string $kind = 'room'): string {
+    /** The booking page (room) or the Event page (event) from Settings, else the home page. */
+    public static function page_link(string $kind = 'room'): string {
         $page = (int) MCERB_Settings::get($kind === 'event' ? 'event_page_id' : 'book_page_id');
-        $base = $page ? get_permalink($page) : home_url('/');
-        return add_query_arg('mcerb_pay', $token, $base);
+        return $page ? get_permalink($page) : home_url('/');
+    }
+
+    public static function pay_url(string $token, string $kind = 'room'): string {
+        return add_query_arg('mcerb_pay', $token, self::page_link($kind));
     }
 
     /** A payment QR code with a Save link, so a Guest on a phone can scan it from their own gallery. */

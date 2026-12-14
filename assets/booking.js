@@ -334,6 +334,17 @@
     });
   }
 
+  // My bookings: the Show / Hide button beside a password
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.mcerb-eye') : null;
+    if (!b) return;
+    var input = document.getElementById(b.getAttribute('aria-controls'));
+    var show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    b.setAttribute('aria-pressed', show ? 'true' : 'false');
+    b.textContent = show ? MCERB.text.hide : MCERB.text.show;
+  });
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { init(); });
   else init();
   // Elementor editor preview renders widgets after load

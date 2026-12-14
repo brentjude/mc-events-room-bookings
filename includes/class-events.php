@@ -11,7 +11,24 @@ class MCERB_Events {
 
     public static function init() {
         add_action('init', [__CLASS__, 'register']);
+        add_action('init', [__CLASS__, 'rewrite'], 20);
+        add_filter('query_vars', function ($v) {
+            return array_merge($v, ['mcerb_event', 'mcerb_date']);
+        });
+        add_filter('redirect_canonical', function ($url) {
+            return get_query_var('mcerb_event') ? false : $url; // WordPress would send /events/slug/ back to the Event page
+        });
+        add_filter('document_title_parts', function ($t) {
+            $id = get_query_var('mcerb_event') ? self::by_slug((string) get_query_var('mcerb_event')) : 0;
+            if ($id && !self::is_private($id)) {
+                $t['title'] = get_the_title($id);
+            }
+            return $t;
+        });
+        add_action('template_redirect', [__CLASS__, 'old_links']);
+        add_action('edit_form_after_title', [__CLASS__, 'address_box']);
         add_action('add_meta_boxes_' . self::TYPE, function () {
+            remove_meta_box('slugdiv', self::TYPE, 'normal'); // the address line under the title edits the slug
             add_meta_box('mcerb-event-dates', __('Event dates', 'mcerb'), [__CLASS__, 'dates_box'], self::TYPE, 'normal', 'high');
             add_meta_box('mcerb-event-tickets', __('Ticket types and places', 'mcerb'), [__CLASS__, 'tickets_box'], self::TYPE, 'normal', 'high');
             add_meta_box('mcerb-event-private', __('Private and fee', 'mcerb'), [__CLASS__, 'private_box'], self::TYPE, 'side', 'high');
@@ -99,10 +116,106 @@ class MCERB_Events {
         return (bool) get_post_meta($id, '_mcerb_private', true);
     }
 
-    public static function url(int $event_id, int $date_id = 0): string {
+    /** First part of an Event's address: the Event page's parent page, else the Event page. '' without pretty permalinks. */
+    public static function base(): string {
+        $p = get_post((int) MCERB_Settings::get('event_page_id'));
+        if (!$p || $p->post_status !== 'publish' || !get_option('permalink_structure')) {
+            return '';
+        }
+        return get_page_uri($p->post_parent ?: $p);
+    }
+
+    /** /events/{slug}/ and /events/{slug}/{2026-12-19 or 2026-12-19-1600}/ show the Event page. */
+    public static function rewrite() {
         $page = (int) MCERB_Settings::get('event_page_id');
-        $args = ['event' => $event_id] + ($date_id ? ['date' => $date_id] : []);
-        return add_query_arg($args, $page ? get_permalink($page) : home_url('/'));
+        $base = self::base();
+        if ($base) {
+            $own = $page && get_post($page)->post_parent ? '|' . preg_quote(get_post_field('post_name', $page), '#') : ''; // the Event page itself
+            $b = '^' . preg_quote($base, '#') . '/(?!(?:page|feed' . $own . ')(?:/|$))([^/]+)'; // WordPress matches without the trailing slash
+            add_rewrite_rule($b . '/(\d{4}-\d{2}-\d{2}(?:-\d{4})?)/?$', 'index.php?page_id=' . $page . '&mcerb_event=$matches[1]&mcerb_date=$matches[2]', 'top');
+            add_rewrite_rule($b . '/?$', 'index.php?page_id=' . $page . '&mcerb_event=$matches[1]', 'top');
+        }
+        $sig = $base . '|' . $page . '|' . MCERB_VERSION; // an upload of a new version runs no activation hook
+        if (get_option('mcerb_rewrite') !== $sig) {
+            flush_rewrite_rules(false);
+            update_option('mcerb_rewrite', $sig, true);
+        }
+    }
+
+    public static function url(int $event_id, int $date_id = 0): string {
+        $slug = (string) get_post_field('post_name', $event_id);
+        $base = self::base();
+        if (!$base || !$slug) {
+            $page = (int) MCERB_Settings::get('event_page_id');
+            $args = ['event' => $event_id] + ($date_id ? ['date' => $date_id] : []);
+            return add_query_arg($args, $page ? get_permalink($page) : home_url('/'));
+        }
+        $d = $date_id ? self::date($date_id) : null;
+        $tail = $d && $d['event_id'] === $event_id ? '/' . self::date_slug($d) : '';
+        return home_url(user_trailingslashit('/' . $base . '/' . $slug . $tail));
+    }
+
+    /** "2026-12-19", or "2026-12-19-1600" when the Event has two dates that day. In the site's time zone. */
+    public static function date_slug(array $d): string {
+        $day = wp_date('Y-m-d', $d['start']);
+        $n = 0;
+        foreach (self::dates($d['event_id']) as $x) {
+            $n += wp_date('Y-m-d', $x['start']) === $day ? 1 : 0;
+        }
+        return $n > 1 ? $day . '-' . wp_date('Hi', $d['start']) : $day;
+    }
+
+    /** The Event date an address names: the one at that time, else the first that day; 0 when none. */
+    public static function find_date(int $event_id, string $slug): int {
+        foreach (self::dates($event_id) as $d) {
+            $day = wp_date('Y-m-d', $d['start']);
+            if ($slug === $day || $slug === $day . '-' . wp_date('Hi', $d['start'])) {
+                return $d['id'];
+            }
+        }
+        return 0;
+    }
+
+    public static function by_slug(string $slug): int {
+        $ids = get_posts(['name' => sanitize_title($slug), 'post_type' => self::TYPE, 'post_status' => 'publish', 'numberposts' => 1, 'fields' => 'ids']);
+        return $ids ? (int) $ids[0] : 0;
+    }
+
+    /** Old ?event=ID&date=ID links move to the Event's address for good. Pay links stay where they are. */
+    public static function old_links() {
+        if (empty($_GET['event']) || !empty($_GET['mcerb_pay']) || get_query_var('mcerb_event') || !is_page((int) MCERB_Settings::get('event_page_id'))) {
+            return;
+        }
+        $id = absint($_GET['event']);
+        if (get_post_type($id) !== self::TYPE || get_post_status($id) !== 'publish' || self::is_private($id)) {
+            return;
+        }
+        $to = self::url($id, isset($_GET['date']) ? absint($_GET['date']) : 0);
+        if (strpos($to, 'event=') === false) {
+            wp_safe_redirect($to, 301);
+            exit;
+        }
+    }
+
+    /** The Event's address under its title: the slug can be edited there, with a View link once published. */
+    public static function address_box(WP_Post $post) {
+        if ($post->post_type !== self::TYPE) {
+            return;
+        }
+        $base = self::base();
+        echo '<p style="margin:10px 0 0">';
+        if (!$base) {
+            echo esc_html__('Choose the Event page in Bookings > Settings to give each Event its own address.', 'mcerb') . '</p>';
+            return;
+        }
+        printf('<label for="mcerb-slug"><strong>%1$s</strong></label> %2$s<input id="mcerb-slug" name="post_name" value="%3$s" placeholder="%4$s" style="width:18em">/ ',
+            esc_html__('Address:', 'mcerb'), esc_html(home_url('/' . $base . '/')), esc_attr($post->post_name), esc_attr__('made from the title', 'mcerb'));
+        if (self::is_private($post->ID)) {
+            echo esc_html__('Private events have no public page.', 'mcerb');
+        } elseif ($post->post_status === 'publish' && $post->post_name) {
+            printf('<a class="button button-small" href="%s" target="_blank">%s</a>', esc_url(self::url($post->ID)), esc_html__('View', 'mcerb'));
+        }
+        echo '</p>';
     }
 
     /** Dates of one Event, oldest first; $upcoming leaves out those already over. */

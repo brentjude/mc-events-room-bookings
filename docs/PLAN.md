@@ -55,8 +55,10 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 - Refunds happen outside the plugin.
 
 ## Guests
-- The first booking creates a WordPress account from the Guest's email and emails a "set your password" link (this one email comes in milestone 3, the rest in 4). Login and password reset are WordPress's own.
-- A booking made while logged out with an email that already has an account goes into that account's My bookings; only that logged-in account sees it (user, 2026-12-14).
+- No account is ever made for a Guest by a booking. The Guest email links to My bookings, where the Guest logs in or makes a Guest account themself (user, 2026-12-14, replaces the earlier "set your password" account).
+- Log in, Create account, Forgot password and Reset password all happen on the My bookings page, never on WordPress's own login screen; after logging in or making an account the Guest lands on My bookings (user, 2026-12-14).
+- A booking made while logged in belongs to that account. A booking made while logged out shows in the account with the same email only once that email is a Confirmed email, so nobody can see another person's bookings by typing their email (2026-12-14).
+- Guest accounts are Subscribers: no admin bar, and wp-admin sends them back to My bookings. Create account has a hidden field for bots and a limit of 5 account or email requests an hour from one connection.
 - Logged-in Guests get the booking form filled in with their name, mobile and email.
 - A Guest's own cancel (only while waiting for payment) frees the Hours or places at once; the booking shows as Cancelled to the Guest and in the admin lists (user, 2026-12-14).
 - No separate Customers screen: the Bookings and purchases screen searches by name, email or mobile (user, 2026-12-14).
@@ -104,8 +106,9 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 2. **Blocks and Events** (done, 0.2.0): Events, Event dates (one by one or repeating weekly), Event categories, Ticket types with Persons, the cap and stock rules, Event purchases with the same pay step (a ₱0 purchase confirms straight away), Blocks, Events and Blocks holding Room time (an Event date that clashes with a Room booking doesn't block, and the admin is told which Reference), the Unavailable reasons Event and Blocked, Event dots on the month, the `[mcerb_next_event]`, `[mcerb_events]` and `[mcerb_tickets]` shortcodes and their Elementor widgets.
 3. **Event screen and Payment method** (done, 0.3.0): Private events, Event fee, the new Event edit screen (dates and Ticket types as rows with "+"), Payment method on the pay step, Settings in tabs with Notifications, the two first emails.
 4. **Admin Bookings and Calendar** (done, 0.4.0): the Bookings screen, Delete, the Calendar screen.
-5. Promo codes, Guest accounts and My bookings (with the "set your password" email), Guest cancel, Credit.
-6. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
+5. **Guest accounts and Event addresses** (done, 0.5.0): My bookings with Log in, Create account, Forgot and Reset password, the Confirmed email link, Event addresses with redirects from the old links.
+6. Promo codes, Guest cancel, Credit, the booking form filled in for logged-in Guests.
+7. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
 
 ## Running the tests
 - `php tests/availability-test.php`

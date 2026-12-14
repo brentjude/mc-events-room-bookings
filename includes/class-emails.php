@@ -53,6 +53,11 @@ class MCERB_Emails {
                 $lines[] = '';
                 $lines[] = __('Put the Reference in the transfer note.', 'mcerb');
             }
+            if (MCERB_Account::page_id()) {
+                $lines[] = '';
+                $lines[] = __('See all your bookings in one place: log in, or create an account with this email, at', 'mcerb');
+                $lines[] = MCERB_Account::page_url();
+            }
             $lines[] = '';
             $lines[] = $site;
             self::send([$b['guest_email']], $paid ? sprintf(__('You\'re booked: %s', 'mcerb'), $b['ref']) : sprintf(__('We got your booking: %s', 'mcerb'), $b['ref']), $lines);
@@ -60,14 +65,14 @@ class MCERB_Emails {
     }
 
     /** "Studio Room" or "2 Persons at Paint Your Mug" */
-    private static function what(array $b): string {
+    public static function what(array $b): string {
         if ($b['kind'] === 'event') {
             return sprintf(_n('%1$d Person at %2$s', '%1$d Persons at %2$s', (int) $b['persons'], 'mcerb'), (int) $b['persons'], get_the_title((int) $b['event_id']));
         }
         return get_the_title((int) $b['room_id']);
     }
 
-    private static function send(array $to, string $subject, array $lines, string $reply_to = '') {
+    public static function send(array $to, string $subject, array $lines, string $reply_to = '') {
         $name = MCERB_Settings::get('from_name') ?: wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
         $from = MCERB_Settings::get('from_email');
         $headers = ['Content-Type: text/plain; charset=UTF-8'];

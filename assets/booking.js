@@ -93,11 +93,13 @@
       var dt = new Date(+p[0], +p[1] - 1, n);
       var full = dt.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
       var note = state === 'full' ? T.full : state === 'closed' ? T.closed : '';
+      var ev = (d.events || []).indexOf(date) > -1;
+      if (ev) note = (note ? note + ', ' : '') + T.has_event;
       row.appendChild(el('span', { role: 'gridcell' }, [el('button', {
-        type: 'button', class: 'mcerb-day is-' + state + (date === d.today ? ' is-today' : ''),
+        type: 'button', class: 'mcerb-day is-' + state + (date === d.today ? ' is-today' : '') + (ev ? ' has-event' : ''),
         disabled: state !== 'free', 'aria-label': full + (note ? ', ' + note : ''),
         on: { click: function () { self.openDay(date); } }
-      }, [el('span', { text: String(n) })])]));
+      }, [el('span', { text: String(n) }), ev ? el('span', { class: 'mcerb-dot', 'aria-hidden': 'true' }) : null])]));
       if (dt.getDay() === 6) { grid.appendChild(row); row = el('div', { class: 'mcerb-week', role: 'row' }); }
     });
     if (row.childNodes.length) grid.appendChild(row);
@@ -233,7 +235,62 @@
     });
   }
 
+  function initTickets(root) {
+    var form = root.querySelector('.mcerb-tk-form');
+    if (!form) return;
+    var cur = root.getAttribute('data-currency'), max = +root.getAttribute('data-max');
+    var inputs = [].slice.call(form.querySelectorAll('input[data-ticket]'));
+    var btn = form.querySelector('button[type=submit]');
+    var total = function () { return inputs.reduce(function (a, i) { return a + (+i.value || 0); }, 0); };
+    var update = function () {
+      var n = total(), sum = inputs.reduce(function (a, i) { return a + (+i.value || 0) * +i.getAttribute('data-price'); }, 0);
+      form.querySelector('.mcerb-tk-count').textContent = n ? n + ' ' + (n === 1 ? T.person : T.persons) : '';
+      form.querySelector('.mcerb-tk-total').textContent = n ? (sum > 0 ? money(cur, sum) : T.free) : '';
+      inputs.forEach(function (i) {
+        var row = i.parentNode, v = +i.value || 0;
+        row.querySelector('[data-step="-1"]').disabled = i.disabled || v <= 0;
+        row.querySelector('[data-step="1"]').disabled = i.disabled || v >= +i.max || n >= max;
+      });
+      btn.disabled = !n;
+    };
+    inputs.forEach(function (i) {
+      i.addEventListener('input', function () {
+        var others = total() - (+i.value || 0);
+        i.value = Math.max(0, Math.min(+i.max, max - others, parseInt(i.value, 10) || 0)); update();
+      });
+      i.parentNode.querySelectorAll('.mcerb-step').forEach(function (b) {
+        b.addEventListener('click', function () { i.value = (+i.value || 0) + +b.getAttribute('data-step'); update(); });
+      });
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var all = form.querySelector('.mcerb-tk-error');
+      form.querySelectorAll('.mcerb-error').forEach(function (p) { p.textContent = ''; });
+      var data = { event: +root.getAttribute('data-event'), date: +root.getAttribute('data-date'), tickets: {} };
+      inputs.forEach(function (i) { if (+i.value > 0) data.tickets[i.getAttribute('data-ticket')] = +i.value; });
+      ['name', 'phone', 'email'].forEach(function (k) { data[k] = form.elements[k].value; });
+      var label = btn.textContent; btn.disabled = true; btn.textContent = T.sending;
+      api('purchases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+        .then(function (r) { window.location.href = r.pay_url; })
+        .catch(function (err) {
+          btn.disabled = false; btn.textContent = label;
+          var fields = (err.data && err.data.fields) || {}, first = null;
+          Object.keys(fields).forEach(function (k) {
+            var p = form.querySelector('#mcerb-tk-f-' + k + '-err');
+            if (p) { p.textContent = fields[k]; first = first || form.elements[k]; }
+          });
+          if (first) first.focus(); else all.textContent = err.message;
+        });
+    });
+    update();
+  }
+
   function init(scope) {
+    (scope || document).querySelectorAll('.mcerb-tickets').forEach(function (n) {
+      if (n.getAttribute('data-ready')) return;
+      n.setAttribute('data-ready', '1');
+      initTickets(n);
+    });
     (scope || document).querySelectorAll('.mcerb-booking').forEach(function (n) {
       if (n.getAttribute('data-ready')) return;
       n.setAttribute('data-ready', '1');
@@ -251,7 +308,9 @@
   // Elementor editor preview renders widgets after load
   window.addEventListener('elementor/frontend/init', function () {
     if (window.elementorFrontend && elementorFrontend.hooks) {
-      elementorFrontend.hooks.addAction('frontend/element_ready/mcerb-booking-calendar.default', function ($el) { init($el[0]); });
+      ['mcerb-booking-calendar', 'mcerb-event-tickets'].forEach(function (w) {
+        elementorFrontend.hooks.addAction('frontend/element_ready/' + w + '.default', function ($el) { init($el[0]); });
+      });
     }
   });
 })();

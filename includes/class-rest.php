@@ -17,6 +17,7 @@ class MCERB_Rest {
         register_rest_route(self::NS, '/day', ['methods' => 'GET', 'callback' => [__CLASS__, 'day'], 'permission_callback' => $public,
             'args' => ['room' => ['required' => true, 'type' => 'integer'], 'date' => ['required' => true, 'type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$']]]);
         register_rest_route(self::NS, '/bookings', ['methods' => 'POST', 'callback' => [__CLASS__, 'book'], 'permission_callback' => $public]);
+        register_rest_route(self::NS, '/purchases', ['methods' => 'POST', 'callback' => [__CLASS__, 'purchase'], 'permission_callback' => $public]);
         register_rest_route(self::NS, '/pay/(?P<token>[a-f0-9]{32})/receipt', ['methods' => 'POST', 'callback' => [__CLASS__, 'receipt'], 'permission_callback' => $public]);
     }
 
@@ -96,6 +97,17 @@ class MCERB_Rest {
             return $row;
         }
         return ['ref' => $row['ref'], 'pay_url' => MCERB_Frontend::pay_url($row['token'])];
+    }
+
+    public static function purchase(WP_REST_Request $req) {
+        $p = $req->get_json_params() ?: $req->get_body_params();
+        $row = MCERB_Bookings::create_event_purchase((int) ($p['event'] ?? 0), (int) ($p['date'] ?? 0), (array) ($p['tickets'] ?? []), [
+            'name' => $p['name'] ?? '', 'phone' => $p['phone'] ?? '', 'email' => $p['email'] ?? '',
+        ]);
+        if (is_wp_error($row)) {
+            return $row;
+        }
+        return ['ref' => $row['ref'], 'pay_url' => MCERB_Frontend::pay_url($row['token'], 'event')];
     }
 
     public static function receipt(WP_REST_Request $req) {

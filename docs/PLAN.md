@@ -89,7 +89,7 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 
 ## Milestones
 1. **Room bookings, manual payment** (done, 0.1.0): Rooms, the availability engine, the calendar (month, day, Hour boxes, name, mobile, email), the pay step (payment details, Reference, receipt upload), the Waiting for payment list with Confirm and Decline, the Unavailable reasons Booked and Closed, the `[mcerb_booking]` shortcode and the Booking calendar Elementor widget.
-2. Blocks and Events: Events, Event dates (repeating), Event categories, Ticket types with Persons, Events blocking Rooms, the Events widgets.
+2. **Blocks and Events** (done, 0.2.0): Events, Event dates (one by one or repeating weekly), Event categories, Ticket types with Persons, the cap and stock rules, Event purchases with the same pay step (a ₱0 purchase confirms straight away), Blocks, Events and Blocks holding Room time (an Event date that clashes with a Room booking doesn't block, and the admin is told which Reference), the Unavailable reasons Event and Blocked, Event dots on the month, the `[mcerb_next_event]`, `[mcerb_events]` and `[mcerb_tickets]` shortcodes and their Elementor widgets.
 3. Promo codes, Guest accounts and My bookings, Credit.
 4. Emails (receipt attached), Venue staff role, walk-ins, CSV export.
 

@@ -41,7 +41,11 @@ class MCERB_Widget_Booking extends \Elementor\Widget_Base {
         $this->add_control('room', ['label' => __('Room', 'mcerb'), 'type' => \Elementor\Controls_Manager::SELECT, 'options' => $rooms, 'default' => 0,
             'description' => __('Guests can still switch rooms when there is more than one.', 'mcerb')]);
         $this->end_controls_section();
+        $this->style_controls();
+    }
 
+    /** Colour and type controls every plugin widget shares. */
+    protected function style_controls() {
         $this->start_controls_section('style', ['label' => __('Colours', 'mcerb'), 'tab' => \Elementor\Controls_Manager::TAB_STYLE]);
         $vars = [
             'accent'      => [__('Buttons and chosen hours', 'mcerb'), '--mcerb-accent'],

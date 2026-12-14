@@ -69,15 +69,8 @@ class MCERB_Bookings {
             (int) MCERB_Settings::get('lead_minutes'), (int) MCERB_Settings::get('ahead_days'));
     }
 
-    /**
-     * Books a run of Hours. Every rule is checked again here; the price is worked out here.
-     * Returns the booking row, or WP_Error.
-     */
-    public static function create_room_booking(int $room_id, string $date, array $starts, array $guest) {
-        global $wpdb;
-        if (get_post_type($room_id) !== MCERB_Rooms::TYPE || get_post_status($room_id) !== 'publish') {
-            return new WP_Error('mcerb_room', __('That room is not available.', 'mcerb'), ['status' => 400]);
-        }
+    /** Name, mobile and email checked; returns [name, phone, email] or WP_Error with one message per field. */
+    public static function guest(array $guest) {
         $name  = trim(sanitize_text_field($guest['name'] ?? ''));
         $phone = trim(sanitize_text_field($guest['phone'] ?? ''));
         $email = sanitize_email($guest['email'] ?? '');
@@ -91,9 +84,89 @@ class MCERB_Bookings {
         if (!is_email($email)) {
             $errors['email'] = __('Enter an email like you@example.com.', 'mcerb');
         }
-        if ($errors) {
-            return new WP_Error('mcerb_fields', __('Check your details.', 'mcerb'), ['status' => 400, 'fields' => $errors]);
+        return $errors ? new WP_Error('mcerb_fields', __('Check your details.', 'mcerb'), ['status' => 400, 'fields' => $errors]) : [$name, $phone, $email];
+    }
+
+    /**
+     * Buys Persons for one Event date. $want: Ticket type id => Persons. The date's row is locked while places are
+     * counted, so two Guests can't both take the last places. A total of 0 is confirmed straight away.
+     */
+    public static function create_event_purchase(int $event_id, int $date_id, array $want, array $guest) {
+        global $wpdb;
+        $date = MCERB_Events::date($date_id);
+        if (get_post_type($event_id) !== MCERB_Events::TYPE || get_post_status($event_id) !== 'publish' || !$date || $date['event_id'] !== $event_id) {
+            return new WP_Error('mcerb_event', __('That event isn\'t available.', 'mcerb'), ['status' => 400]);
         }
+        if ($date['start'] <= time()) {
+            return new WP_Error('mcerb_started', __('This date has already started. Pick another date.', 'mcerb'), ['status' => 409]);
+        }
+        $g = self::guest($guest);
+        if (is_wp_error($g)) {
+            return $g;
+        }
+        list($name, $phone, $email) = $g;
+        $event = MCERB_Events::config($event_id);
+        $b = MCERB_Schema::bookings_table();
+
+        $wpdb->query('START TRANSACTION');
+        $wpdb->get_var($wpdb->prepare('SELECT id FROM ' . MCERB_Schema::dates_table() . ' WHERE id = %d FOR UPDATE', $date_id));
+        $sold = MCERB_Events::sold($date_id);
+        $problem = MCERB_Availability::check_tickets($event['tickets'], $want, $sold, $event['cap'], (int) MCERB_Settings::get('max_persons'));
+        if ($problem) {
+            $wpdb->query('ROLLBACK');
+            $msg = [
+                'empty'           => __('Add at least one Person.', 'mcerb'),
+                'too_many'        => sprintf(__('You can buy up to %d Persons at a time.', 'mcerb'), (int) MCERB_Settings::get('max_persons')),
+                'unknown'         => __('That ticket isn\'t on sale any more. Reload the page.', 'mcerb'),
+                'ticket_sold_out' => __('Not enough of that ticket is left. Pick fewer.', 'mcerb'),
+                'sold_out'        => __('Not enough places are left on this date. Pick fewer or another date.', 'mcerb'),
+            ][$problem];
+            return new WP_Error('mcerb_' . $problem, $msg, ['status' => 409]);
+        }
+        $items = [];
+        $amount = 0.0;
+        foreach ($want as $id => $n) {
+            if ((int) $n > 0) {
+                $t = $event['tickets'][$id];
+                $items[] = ['id' => $t['id'], 'name' => $t['name'], 'price' => $t['price'], 'persons' => (int) $n];
+                $amount += $t['price'] * (int) $n;
+            }
+        }
+        $now = time();
+        $free = $amount <= 0;
+        $ok = $wpdb->insert($b, [
+            'token' => bin2hex(random_bytes(16)), 'kind' => 'event', 'event_id' => $event_id, 'date_id' => $date_id,
+            'starts_at' => self::utc($date['start']), 'ends_at' => self::utc($date['end']),
+            'persons' => array_sum(array_column($items, 'persons')), 'items' => wp_json_encode($items),
+            'amount' => round($amount, 2), 'status' => $free ? 'confirmed' : 'pending',
+            'hold_until' => self::utc($free ? $now : MCERB_Availability::hold_until($now, $date['start'], (int) MCERB_Settings::get('hold_hours'))),
+            'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email,
+            'created_at' => self::utc($now), 'updated_at' => self::utc($now),
+        ]);
+        if (!$ok) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('mcerb_failed', __('Something went wrong. Try again.', 'mcerb'), ['status' => 500]);
+        }
+        $id = (int) $wpdb->insert_id;
+        $wpdb->update($b, ['ref' => sprintf('%s-E-%04d', MCERB_Settings::get('ref_prefix'), $id)], ['id' => $id]);
+        $wpdb->query('COMMIT');
+        return self::get($id);
+    }
+
+    /**
+     * Books a run of Hours. Every rule is checked again here; the price is worked out here.
+     * Returns the booking row, or WP_Error.
+     */
+    public static function create_room_booking(int $room_id, string $date, array $starts, array $guest) {
+        global $wpdb;
+        if (get_post_type($room_id) !== MCERB_Rooms::TYPE || get_post_status($room_id) !== 'publish') {
+            return new WP_Error('mcerb_room', __('That room is not available.', 'mcerb'), ['status' => 400]);
+        }
+        $g = self::guest($guest);
+        if (is_wp_error($g)) {
+            return $g;
+        }
+        list($name, $phone, $email) = $g;
 
         $room = MCERB_Rooms::config($room_id);
         $day = self::day($room, $date);

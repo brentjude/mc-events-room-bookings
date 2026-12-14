@@ -25,6 +25,7 @@ require_once MCERB_DIR . 'includes/class-bookings.php';
 require_once MCERB_DIR . 'includes/class-units.php';
 require_once MCERB_DIR . 'includes/class-events.php';
 require_once MCERB_DIR . 'includes/class-blocks.php';
+require_once MCERB_DIR . 'includes/class-events-front.php';
 require_once MCERB_DIR . 'includes/class-receipts.php';
 require_once MCERB_DIR . 'includes/class-rest.php';
 require_once MCERB_DIR . 'includes/class-frontend.php';
@@ -38,6 +39,7 @@ add_action('plugins_loaded', function () {
     MCERB_Rooms::init();
     MCERB_Events::init();
     MCERB_Blocks::init();
+    MCERB_Events_Front::init();
     MCERB_Rest::init();
     MCERB_Frontend::init();
     MCERB_Admin::init();
@@ -46,4 +48,8 @@ add_action('plugins_loaded', function () {
 add_action('elementor/widgets/register', function ($widgets) {
     require_once MCERB_DIR . 'includes/elementor/class-widget-booking.php';
     $widgets->register(new MCERB_Widget_Booking());
+    require_once MCERB_DIR . 'includes/elementor/class-widget-events.php';
+    $widgets->register(new MCERB_Widget_Next_Event());
+    $widgets->register(new MCERB_Widget_Events());
+    $widgets->register(new MCERB_Widget_Tickets());
 });

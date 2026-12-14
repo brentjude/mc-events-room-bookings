@@ -34,7 +34,7 @@ class MCERB_Admin {
             return;
         }
         echo '<table class="widefat striped"><thead><tr>';
-        foreach ([__('Reference', 'mcerb'), __('Guest', 'mcerb'), __('Room and time', 'mcerb'), __('Total', 'mcerb'), __('Receipt', 'mcerb'), __('Held until', 'mcerb'), ''] as $h) {
+        foreach ([__('Reference', 'mcerb'), __('Guest', 'mcerb'), __('Room or Event, and time', 'mcerb'), __('Total', 'mcerb'), __('Receipt', 'mcerb'), __('Held until', 'mcerb'), ''] as $h) {
             echo '<th scope="col">' . esc_html($h) . '</th>';
         }
         echo '</tr></thead><tbody>';
@@ -48,7 +48,7 @@ class MCERB_Admin {
             printf('<tr><td><strong>%s</strong></td><td>%s<br>%s<br><a href="mailto:%s">%s</a></td><td>%s<br>%s, %s to %s</td><td>%s</td><td>%s</td><td>%s</td><td>%s%s</td></tr>',
                 esc_html($r['ref']),
                 esc_html($r['guest_name']), esc_html($r['guest_phone']), esc_attr($r['guest_email']), esc_html($r['guest_email']),
-                esc_html(get_the_title((int) $r['room_id'])), esc_html(wp_date('D, M j', $start)), esc_html(MCERB_Rest::time_label($start)), esc_html(MCERB_Rest::time_label($end)),
+                esc_html($r['kind'] === 'event' ? sprintf(__('%1$s, %2$d Persons', 'mcerb'), get_the_title((int) $r['event_id']), $r['persons']) : get_the_title((int) $r['room_id'])), esc_html(wp_date('D, M j', $start)), esc_html(MCERB_Rest::time_label($start)), esc_html(MCERB_Rest::time_label($end)),
                 esc_html(MCERB_Frontend::money((float) $r['amount'])),
                 $r['receipt_file'] ? '<a href="' . esc_url(MCERB_Receipts::url((int) $r['id'])) . '" target="_blank" rel="noopener">' . esc_html__('Open receipt', 'mcerb') . '</a>' : esc_html__('Not sent yet', 'mcerb'),
                 $r['receipt_file'] ? esc_html__('Until you decide', 'mcerb') : esc_html(wp_date('M j, g:i A', MCERB_Bookings::ts($r['hold_until']))),

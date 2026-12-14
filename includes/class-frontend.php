@@ -35,13 +35,18 @@ class MCERB_Frontend {
                 'upload_ok' => __('Receipt received. We\'ll confirm your booking soon.', 'mcerb'),
                 'uploading' => __('Sending...', 'mcerb'),
                 'copied'    => __('Copied', 'mcerb'),
+                'has_event' => __('has an event', 'mcerb'),
+                'person'    => __('Person', 'mcerb'),
+                'persons'   => __('Persons', 'mcerb'),
+                'free'      => __('Free', 'mcerb'),
+                'sending'   => __('Sending...', 'mcerb'),
                 'weekdays'  => [__('Sun', 'mcerb'), __('Mon', 'mcerb'), __('Tue', 'mcerb'), __('Wed', 'mcerb'), __('Thu', 'mcerb'), __('Fri', 'mcerb'), __('Sat', 'mcerb')],
             ],
         ]);
     }
 
-    public static function pay_url(string $token): string {
-        $page = (int) MCERB_Settings::get('book_page_id');
+    public static function pay_url(string $token, string $kind = 'room'): string {
+        $page = (int) MCERB_Settings::get($kind === 'event' ? 'event_page_id' : 'book_page_id');
         $base = $page ? get_permalink($page) : home_url('/');
         return add_query_arg('mcerb_pay', $token, $base);
     }
@@ -87,10 +92,11 @@ class MCERB_Frontend {
             return '<div class="mcerb"><p class="mcerb-note">' . esc_html__('We can\'t find that booking.', 'mcerb') . '</p></div>';
         }
         $s = MCERB_Settings::get();
-        $room = MCERB_Rooms::config((int) $b['room_id']);
+        $is_event = $b['kind'] === 'event';
+        $room = $is_event ? null : MCERB_Rooms::config((int) $b['room_id']);
         $start = MCERB_Bookings::ts($b['starts_at']);
         $end = MCERB_Bookings::ts($b['ends_at']);
-        $book_again = esc_url(remove_query_arg('mcerb_pay'));
+        $book_again = esc_url($is_event ? MCERB_Events::url((int) $b['event_id']) : remove_query_arg('mcerb_pay'));
         ob_start(); ?>
         <div class="mcerb mcerb-pay" data-token="<?php echo esc_attr($b['token']); ?>">
           <div class="mcerb-pay-main">
@@ -134,12 +140,19 @@ class MCERB_Frontend {
             <h3><?php esc_html_e('Your booking', 'mcerb'); ?></h3>
             <dl>
               <dt><?php esc_html_e('Reference', 'mcerb'); ?></dt><dd><?php echo esc_html($b['ref']); ?></dd>
+              <?php if ($is_event) : ?>
+              <dt><?php esc_html_e('Event', 'mcerb'); ?></dt><dd><?php echo esc_html(get_the_title((int) $b['event_id'])); ?></dd>
+              <?php else : ?>
               <dt><?php esc_html_e('Room', 'mcerb'); ?></dt><dd><?php echo esc_html($room['name']); ?></dd>
+              <?php endif; ?>
               <dt><?php esc_html_e('Date', 'mcerb'); ?></dt><dd><?php echo esc_html(wp_date('D, M j, Y', $start)); ?></dd>
               <dt><?php esc_html_e('Time', 'mcerb'); ?></dt><dd><?php echo esc_html(MCERB_Rest::time_label($start) . ' ' . __('to', 'mcerb') . ' ' . MCERB_Rest::time_label($end)); ?></dd>
+              <?php foreach ($is_event ? (array) json_decode((string) $b['items'], true) : [] as $line) : ?>
+              <dt><?php echo esc_html($line['name']); ?></dt><dd><?php echo esc_html(sprintf('%d × %s', $line['persons'], self::money((float) $line['price']))); ?></dd>
+              <?php endforeach; ?>
               <dt><?php esc_html_e('Total', 'mcerb'); ?></dt><dd class="mcerb-total"><?php echo esc_html(self::money((float) $b['amount'])); ?></dd>
             </dl>
-            <?php if ($room['credit']) : ?><p class="mcerb-help"><?php esc_html_e('The full amount is credit: order up to the total in food and drinks during your booking.', 'mcerb'); ?></p><?php endif; ?>
+            <?php if (!$is_event && $room['credit']) : ?><p class="mcerb-help"><?php esc_html_e('The full amount is credit: order up to the total in food and drinks during your booking.', 'mcerb'); ?></p><?php endif; ?>
           </aside>
         </div>
         <?php

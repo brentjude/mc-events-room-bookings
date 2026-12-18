@@ -202,6 +202,8 @@
     var first = null;
     Object.keys(fields).forEach(function (k) {
       var p = document.getElementById(idFor(k)) || form.querySelector('[data-for="' + k + '"]');
+      var wrap = p && p.closest('.mcerb-terms-wrap');
+      if (wrap) wrap.hidden = false; // a typed code made it free before Apply: show the box it now needs
       if (p) { p.textContent = fields[k]; first = first || form.elements[k]; }
     });
     return first;

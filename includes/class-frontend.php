@@ -143,7 +143,7 @@ class MCERB_Frontend {
               </form>
             <?php elseif ($b['status'] === 'pending' && !$b['receipt_file']) : ?>
               <h2 class="mcerb-h"><?php esc_html_e('Send your payment', 'mcerb'); ?></h2>
-              <p class="mcerb-lede"><?php printf(esc_html__('Pay the exact total, then upload the receipt. We hold your booking until %s.', 'mcerb'), esc_html(wp_date('D, M j, g:i A', MCERB_Bookings::ts($b['hold_until'])))); ?></p>
+              <p class="mcerb-lede"><?php printf(esc_html($is_event ? __('Pay the exact total, then upload the receipt. We hold your tickets until %s.', 'mcerb') : __('Pay the exact total, then upload the receipt. We hold your booking until %s.', 'mcerb')), esc_html(wp_date('D, M j, g:i A', MCERB_Bookings::ts($b['hold_until'])))); ?></p>
               <?php $methods = MCERB_Settings::methods(); $chosen = isset($methods[$b['pay_method']]) ? $b['pay_method'] : (count($methods) === 1 ? key($methods) : ''); // a method removed from Settings since then no longer counts ?>
               <?php if (count($methods) > 1) : ?>
                 <fieldset class="mcerb-methods"><legend class="mcerb-tk-step"><?php esc_html_e('Choose how you\'ll pay', 'mcerb'); ?></legend>
@@ -177,14 +177,14 @@ class MCERB_Frontend {
               </form>
             <?php elseif ($b['status'] === 'pending') : ?>
               <h2 class="mcerb-h"><?php esc_html_e('Receipt received', 'mcerb'); ?></h2>
-              <p class="mcerb-lede"><?php esc_html_e('We\'ll check your payment and confirm your booking soon.', 'mcerb'); ?></p>
+              <p class="mcerb-lede"><?php echo esc_html($is_event ? __('We\'ll check your payment and confirm your tickets soon.', 'mcerb') : __('We\'ll check your payment and confirm your booking soon.', 'mcerb')); ?></p>
             <?php elseif ($b['status'] === 'confirmed') : ?>
               <h2 class="mcerb-h"><?php echo esc_html($is_event ? __('Your tickets are confirmed', 'mcerb') : __('You\'re booked', 'mcerb')); ?></h2>
               <p class="mcerb-lede"><?php esc_html_e('Show this reference at the counter.', 'mcerb'); ?></p>
             <?php else : ?>
-              <h2 class="mcerb-h"><?php echo esc_html($b['status'] === 'expired' ? __('This booking expired', 'mcerb') : __('This booking was declined', 'mcerb')); ?></h2>
-              <p class="mcerb-lede"><?php echo esc_html($b['status'] === 'expired' ? __('We didn\'t get a receipt in time, so the hours were released.', 'mcerb') : __('We couldn\'t match your payment. Contact us if you\'ve paid.', 'mcerb')); ?></p>
-              <p><a class="mcerb-btn" href="<?php echo $book_again; ?>"><?php esc_html_e('Book again', 'mcerb'); ?></a></p>
+              <h2 class="mcerb-h"><?php echo esc_html($is_event ? ($b['status'] === 'expired' ? __('This ticket order expired', 'mcerb') : __('This ticket order was declined', 'mcerb')) : ($b['status'] === 'expired' ? __('This booking expired', 'mcerb') : __('This booking was declined', 'mcerb'))); ?></h2>
+              <p class="mcerb-lede"><?php echo esc_html($b['status'] === 'expired' ? ($is_event ? __('We didn\'t get a receipt in time, so the places were released.', 'mcerb') : __('We didn\'t get a receipt in time, so the hours were released.', 'mcerb')) : __('We couldn\'t match your payment. Contact us if you\'ve paid.', 'mcerb')); ?></p>
+              <p><a class="mcerb-btn" href="<?php echo $book_again; ?>"><?php echo esc_html($is_event ? __('Get tickets again', 'mcerb') : __('Book again', 'mcerb')); ?></a></p>
             <?php endif; ?>
           </div>
           <aside class="mcerb-side">

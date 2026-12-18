@@ -47,6 +47,7 @@ class MCERB_Promos {
      * shortcut: uses are counted, not locked, so two Guests at the same second can both take the last use; lock the row if a venue runs tight caps.
      */
     public static function check(string $code, string $kind, string $email, float $subtotal) {
+        MCERB_Bookings::expire_holds(); // an abandoned booking stops counting as a use once its Hold runs out
         $p = self::find($code);
         $today = wp_date('Y-m-d');
         $bad = function ($msg) { return new WP_Error('mcerb_promo', $msg, ['status' => 400, 'fields' => ['promo' => $msg]]); };

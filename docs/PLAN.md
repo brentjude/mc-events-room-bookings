@@ -115,3 +115,13 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 ## Running the tests
 - `php tests/availability-test.php`
 - `node tests/selection-test.js`
+
+## 0.7.0 (settled 2026-12-18)
+
+- **Wording:** Event purchases say tickets ("Your tickets", ticket order), Room bookings say booking, on the pay page, My bookings and emails. The Notifications tab has two sets of the 4 Guest emails: Room bookings and Event purchases.
+- **Promo codes:** a field with Apply on the details form of Book a room and Event tickets; if none was entered, the same field above the Your booking / Your tickets card on the pay page. The card shows the code, what it took off and the new total, refreshed at once. Rules as in GLOSSARY (whole total, never below ₱0, one per booking, use counts while Waiting for payment or Confirmed). Credit = what was paid after the code.
+- **₱0 after a code:** confirmed straight away, no admin check. On the form it skips the pay step; on the pay page "Choose how you'll pay" and the receipt upload hide and a Confirm booking button shows.
+- **Promo codes screen** under Bookings: list (code, % or ₱, Rooms/Events, dates, uses "3 of 20", On/Off), add, edit; delete only if never used, else turn Off. Code and amount off shown on each Booking and in emails.
+- **Terms:** Settings > Terms tab, one text box for Room bookings and one for Event purchases. Checkbox "I agree to the Terms and conditions" with Read the terms opening the text in place, required before Upload receipt, before Confirm booking (₱0 on the pay page), or on the form when the form's code makes it ₱0. Time agreed saved and shown to admins. Empty box = no checkbox. Not in emails.
+- **Walk-ins:** Add walk-in on the Bookings screen (admins for now): Room booking or Event tickets, name and mobile required, email optional, Promo code, Payment method incl. Cash (walk-ins only). Confirmed at once, no Hold, no receipt, no Terms. Same clash and sold-out rules. Booking confirmed email only when an email is given.
+- **Release:** one version 0.7.0, tested on the local site, pushed only on the user's OK, zip for live (replaces the uninstalled 0.6.0).

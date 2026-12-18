@@ -65,12 +65,20 @@ _Avoid_: Order, event booking, registration
 ## Paying
 
 **Payment method**:
-How a **Guest** pays a booking or purchase: GCash or Bank transfer. The Guest picks one on the pay step, which then shows only that method's details, and it is kept on the booking.
+How a **Guest** pays a booking or purchase: GCash or Bank transfer, or Cash for a **Walk-in** only. The Guest picks one on the pay step, which then shows only that method's details, and it is kept on the booking.
 _Avoid_: Payment option, channel, mode
 
 **Promo code**:
-A code a Guest types to lower the price, either a percentage off or a fixed amount off.
+A code a Guest types to lower the price of one **Room booking** or **Event purchase**, either a percentage off or a fixed amount off the whole total, never below ₱0. One per booking. It works for Rooms, Events or both, between a start and end date, up to a total number of uses and once per Guest email. A use counts while the booking is Waiting for payment or Confirmed.
 _Avoid_: Coupon, voucher, discount code
+
+**Walk-in**:
+A **Room booking** or **Event purchase** an admin enters for a Guest at the counter. It is Confirmed at once, paid in Cash or another **Payment method**, and follows the same rules for taken Hours and sold-out Event dates.
+_Avoid_: Manual booking, internal booking, counter sale
+
+**Terms**:
+The venue's rules a **Guest** must agree to before paying, or before confirming when there's nothing to pay. Room bookings and Event purchases each have their own. The time the Guest agreed is kept on the booking. **Walk-ins** skip it.
+_Avoid_: Policy, T&C (in Guest-facing text), agreement
 
 **Booking** (admin screens only):
 Either a **Room booking** or an **Event purchase**, when admins see them together, as on the Bookings screen and the Calendar. Guest pages keep the two names apart.

@@ -160,6 +160,53 @@
     if (this.sel.length) this.body.appendChild(this.renderDetails());
   };
 
+  // Promo code field and the Terms box for a booking form. kind: room or event; subtotal(): the form's total before the code.
+  // Apply shows the code, what it takes off and the new total; the code is checked again when the booking is made.
+  // onTotal(text or null): the form's own total shows the price after the code, or its own sum again when there is none.
+  function promoBox(kind, subtotal, email, onTotal) {
+    var id = 'mcerb-promo-' + kind + '-' + Math.random().toString(36).slice(2, 7), applied = null;
+    var input = el('input', { id: id, name: 'promo', type: 'text', autocomplete: 'off', autocapitalize: 'characters', 'aria-describedby': id + '-err' });
+    var out = el('p', { class: 'mcerb-promo-out', 'aria-live': 'polite' });
+    var err = el('p', { class: 'mcerb-error', id: id + '-err', 'data-for': 'promo' });
+    var terms = el('div', { class: 'mcerb-terms-wrap', hidden: true });
+    terms.innerHTML = T['terms_' + kind] || '';
+    var box = el('div', { class: 'mcerb-field mcerb-promo' }, [
+      el('label', { for: id, text: T.promo }),
+      el('div', { class: 'mcerb-promo-row' }, [input, el('button', { type: 'button', class: 'mcerb-btn mcerb-btn-quiet', text: T.apply, on: { click: function () { run(); } } })]),
+      out, err, terms
+    ]);
+    function show() {
+      var base = subtotal();
+      out.textContent = applied ? applied.code + ' · ' + applied.label + ' · ' + applied.off_text + ' · ' + T.total + ' ' + applied.total_text : '';
+      terms.hidden = !(terms.innerHTML && (applied ? applied.total <= 0 : base <= 0));
+      if (onTotal) onTotal(applied ? applied.total_text : null);
+    }
+    function run() {
+      err.textContent = '';
+      var code = input.value.trim();
+      if (!code) { applied = null; show(); return; }
+      api('promo?' + new URLSearchParams({ code: code, kind: kind, subtotal: subtotal(), email: email() }).toString())
+        .then(function (r) { applied = r; input.value = r.code; show(); })
+        .catch(function (x) { applied = null; show(); err.textContent = x.message; });
+    }
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+    input.addEventListener('input', function () { if (applied) { applied = null; show(); } });
+    return {
+      el: box,
+      refresh: function () { if (applied) run(); else show(); },
+      data: function (d) { d.promo = input.value.trim(); var t = terms.querySelector('input'); d.terms = !!(t && t.checked && !terms.hidden); return d; }
+    };
+  }
+
+  function fieldErrors(form, fields, idFor) {
+    var first = null;
+    Object.keys(fields).forEach(function (k) {
+      var p = document.getElementById(idFor(k)) || form.querySelector('[data-for="' + k + '"]');
+      if (p) { p.textContent = fields[k]; first = first || form.elements[k]; }
+    });
+    return first;
+  }
+
   Calendar.prototype.renderDetails = function () {
     var self = this, d = this.day, hrs = this.sel.length;
     var first = d.hours[this.sel[0]], last = d.hours[this.sel[hrs - 1]];
@@ -174,21 +221,23 @@
     };
     var btn = el('button', { type: 'submit', class: 'mcerb-btn', disabled: short, text: T.continue });
     var formErr = el('p', { class: 'mcerb-error', role: 'alert' });
+    var sumText = el('span', { text: hrs + ' ' + (hrs === 1 ? T.hour : T.hours) + ' · ' + T.total + ' ' + money(d.currency, d.price * hrs) });
+    var promo = promoBox('room', function () { return d.price * hrs; }, function () { return form.elements.email.value; }, function (t) {
+      sumText.textContent = hrs + ' ' + (hrs === 1 ? T.hour : T.hours) + ' · ' + T.total + ' ' + (t || money(d.currency, d.price * hrs));
+    });
     var form = el('form', { class: 'mcerb-details', novalidate: true, on: { submit: function (e) {
       e.preventDefault();
       form.querySelectorAll('.mcerb-error').forEach(function (p) { p.textContent = ''; });
       btn.disabled = true; btn.textContent = T.sending;
       var data = { room: self.room, date: d.date, starts: self.sel.map(function (i) { return d.hours[i].start; }) };
       ['name', 'phone', 'email'].forEach(function (k) { data[k] = form.elements[k].value; });
+      promo.data(data);
       api('bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
         .then(function (r) { window.location.href = r.pay_url; })
         .catch(function (err) {
           btn.disabled = false; btn.textContent = T.continue;
           var fields = (err.data && err.data.fields) || {};
-          Object.keys(fields).forEach(function (k) {
-            var p = document.getElementById('mcerb-' + k + '-' + self.room + '-err');
-            if (p) p.textContent = fields[k];
-          });
+          fieldErrors(form, fields, function (k) { return 'mcerb-' + k + '-' + self.room + '-err'; });
           if (!Object.keys(fields).length) {
             formErr.textContent = err.message;
             if (err.data && err.data.status === 409) self.openDay(d.date);
@@ -197,12 +246,12 @@
     } } }, [
       el('div', { class: 'mcerb-summary-line' }, [
         el('strong', { text: first.label + ' to ' + last.end_label }),
-        el('span', { text: hrs + ' ' + (hrs === 1 ? T.hour : T.hours) + ' · ' + T.total + ' ' + money(d.currency, d.price * hrs) })
+        sumText
       ]),
       field('name', 'Name', 'text', 'name'),
       field('phone', 'Mobile number', 'tel', 'tel'),
       field('email', 'Email', 'email', 'email'),
-      formErr, btn
+      promo.el, formErr, btn
     ]);
     return form;
   };
@@ -230,14 +279,42 @@
           .catch(function (x) { merr.textContent = x.message; });
       });
     });
+    var token = root.getAttribute('data-token');
+    var post = function (path, body) { return api('pay/' + token + '/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); };
+    var termsOk = function (f) {
+      var t = f.querySelector('input[name=terms]'), te = f.querySelector('[data-for="terms"]');
+      if (te) te.textContent = '';
+      if (t && !t.checked) { te.textContent = T.terms_needed; t.focus(); return false; }
+      return true;
+    };
+    var promo = root.querySelector('.mcerb-promo');
+    if (promo) promo.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var err = promo.querySelector('.mcerb-error'), btn = promo.querySelector('button');
+      err.textContent = ''; btn.disabled = true;
+      post('promo', { code: promo.elements.promo.value.trim() })
+        .then(function () { window.location.reload(); }) // the page shows the new total and, at 0, the Confirm button
+        .catch(function (x) { btn.disabled = false; err.textContent = x.message; });
+    });
+    var free = root.querySelector('.mcerb-confirm-free');
+    if (free) free.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!termsOk(free)) return;
+      var btn = free.querySelector('button[type=submit]'); btn.disabled = true;
+      post('confirm', { terms: !!free.querySelector('input[name=terms]:checked') })
+        .then(function () { window.location.reload(); })
+        .catch(function (x) { btn.disabled = false; free.querySelector('.mcerb-form-error').textContent = x.message; });
+    });
     if (!form) return;
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var input = form.querySelector('input[type=file]'), err = form.querySelector('.mcerb-error'), btn = form.querySelector('button');
+      var input = form.querySelector('input[type=file]'), err = form.querySelector('.mcerb-error'), btn = form.querySelector('button[type=submit]');
       err.textContent = '';
       if (!form.getAttribute('data-method')) { merr.textContent = T.pick_method; root.querySelector('input[name=mcerb_method]').focus(); return; }
       if (!input.files.length) { err.textContent = 'Add the receipt so we can match your payment.'; input.focus(); return; }
+      if (!termsOk(form)) return;
       var fd = new FormData(); fd.append('receipt', input.files[0]);
+      if (form.querySelector('input[name=terms]:checked')) fd.append('terms', '1');
       var label = btn.textContent; btn.disabled = true; btn.textContent = T.uploading;
       api('pay/' + root.getAttribute('data-token') + '/receipt', { method: 'POST', body: fd })
         .then(function () { window.location.reload(); })
@@ -252,10 +329,18 @@
     var inputs = [].slice.call(form.querySelectorAll('input[data-ticket]'));
     var btn = form.querySelector('button[type=submit]');
     var total = function () { return inputs.reduce(function (a, i) { return a + (+i.value || 0); }, 0); };
+    var subtotal = function () { return inputs.reduce(function (a, i) { return a + (+i.value || 0) * +i.getAttribute('data-price'); }, 0); };
+    var promo = promoBox('event', subtotal, function () { return form.elements.email.value; }, function (t) {
+      var n = total(), sum = subtotal();
+      form.querySelector('.mcerb-tk-total').textContent = !n ? '' : (t || (sum > 0 ? money(cur, sum) : T.free));
+    });
+    var all0 = form.querySelector('.mcerb-tk-error');
+    all0.parentNode.insertBefore(promo.el, all0);
     var update = function () {
-      var n = total(), sum = inputs.reduce(function (a, i) { return a + (+i.value || 0) * +i.getAttribute('data-price'); }, 0);
+      var n = total(), sum = subtotal();
       form.querySelector('.mcerb-tk-count').textContent = n ? n + ' ' + (n === 1 ? T.person : T.persons) : '';
       form.querySelector('.mcerb-tk-total').textContent = n ? (sum > 0 ? money(cur, sum) : T.free) : '';
+      promo.refresh();
       inputs.forEach(function (i) {
         var row = i.parentNode, v = +i.value || 0;
         row.querySelector('[data-step="-1"]').disabled = i.disabled || v <= 0;
@@ -279,16 +364,14 @@
       var data = { event: +root.getAttribute('data-event'), date: +root.getAttribute('data-date'), tickets: {} };
       inputs.forEach(function (i) { if (+i.value > 0) data.tickets[i.getAttribute('data-ticket')] = +i.value; });
       ['name', 'phone', 'email'].forEach(function (k) { data[k] = form.elements[k].value; });
+      promo.data(data);
       var label = btn.textContent; btn.disabled = true; btn.textContent = T.sending;
       api('purchases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
         .then(function (r) { window.location.href = r.pay_url; })
         .catch(function (err) {
           btn.disabled = false; btn.textContent = label;
-          var fields = (err.data && err.data.fields) || {}, first = null;
-          Object.keys(fields).forEach(function (k) {
-            var p = form.querySelector('#mcerb-tk-f-' + k + '-err');
-            if (p) { p.textContent = fields[k]; first = first || form.elements[k]; }
-          });
+          var fields = (err.data && err.data.fields) || {};
+          var first = fieldErrors(form, fields, function (k) { return 'mcerb-tk-f-' + k + '-err'; });
           if (first) first.focus(); else all.textContent = err.message;
         });
     });

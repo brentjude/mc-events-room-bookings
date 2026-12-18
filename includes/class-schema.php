@@ -3,7 +3,7 @@ defined('ABSPATH') || exit;
 
 /** Tables, capability and the receipts folder. */
 class MCERB_Schema {
-    const DB_VERSION = '3';
+    const DB_VERSION = '4';
 
     public static function bookings_table(): string {
         global $wpdb;
@@ -69,6 +69,10 @@ class MCERB_Schema {
   items text NULL,
   receipt_file varchar(190) NOT NULL DEFAULT '',
   pay_method varchar(12) NOT NULL DEFAULT '',
+  promo_code varchar(40) NOT NULL DEFAULT '',
+  discount decimal(10,2) NOT NULL DEFAULT 0,
+  terms_at datetime DEFAULT NULL,
+  source varchar(12) NOT NULL DEFAULT 'online',
   receipt_at datetime DEFAULT NULL,
   note text NULL,
   created_at datetime NOT NULL,
@@ -78,7 +82,8 @@ class MCERB_Schema {
   KEY status_hold (status,hold_until),
   KEY room_starts (room_id,starts_at),
   KEY guest_email (guest_email),
-  KEY date_status (date_id,status)
+  KEY date_status (date_id,status),
+  KEY promo_code (promo_code)
 ) $c;");
         dbDelta("CREATE TABLE $u (
   room_id bigint(20) unsigned NOT NULL,

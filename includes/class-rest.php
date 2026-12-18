@@ -19,6 +19,9 @@ class MCERB_Rest {
         register_rest_route(self::NS, '/bookings', ['methods' => 'POST', 'callback' => [__CLASS__, 'book'], 'permission_callback' => $public]);
         register_rest_route(self::NS, '/purchases', ['methods' => 'POST', 'callback' => [__CLASS__, 'purchase'], 'permission_callback' => $public]);
         register_rest_route(self::NS, '/pay/(?P<token>[a-f0-9]{32})/method', ['methods' => 'POST', 'callback' => [__CLASS__, 'method'], 'permission_callback' => $public]);
+        register_rest_route(self::NS, '/promo', ['methods' => 'GET', 'callback' => [__CLASS__, 'promo_preview'], 'permission_callback' => $public]);
+        register_rest_route(self::NS, '/pay/(?P<token>[a-f0-9]{32})/promo', ['methods' => 'POST', 'callback' => [__CLASS__, 'promo_apply'], 'permission_callback' => $public]);
+        register_rest_route(self::NS, '/pay/(?P<token>[a-f0-9]{32})/confirm', ['methods' => 'POST', 'callback' => [__CLASS__, 'confirm_free'], 'permission_callback' => $public]);
         register_rest_route(self::NS, '/pay/(?P<token>[a-f0-9]{32})/receipt', ['methods' => 'POST', 'callback' => [__CLASS__, 'receipt'], 'permission_callback' => $public]);
     }
 
@@ -93,6 +96,7 @@ class MCERB_Rest {
         $p = $req->get_json_params() ?: $req->get_body_params();
         $row = MCERB_Bookings::create_room_booking((int) ($p['room'] ?? 0), (string) ($p['date'] ?? ''), (array) ($p['starts'] ?? []), [
             'name' => $p['name'] ?? '', 'phone' => $p['phone'] ?? '', 'email' => $p['email'] ?? '',
+            'promo' => $p['promo'] ?? '', 'terms' => !empty($p['terms']),
         ]);
         if (is_wp_error($row)) {
             return $row;
@@ -104,11 +108,71 @@ class MCERB_Rest {
         $p = $req->get_json_params() ?: $req->get_body_params();
         $row = MCERB_Bookings::create_event_purchase((int) ($p['event'] ?? 0), (int) ($p['date'] ?? 0), (array) ($p['tickets'] ?? []), [
             'name' => $p['name'] ?? '', 'phone' => $p['phone'] ?? '', 'email' => $p['email'] ?? '',
+            'promo' => $p['promo'] ?? '', 'terms' => !empty($p['terms']),
         ]);
         if (is_wp_error($row)) {
             return $row;
         }
         return ['ref' => $row['ref'], 'pay_url' => MCERB_Frontend::pay_url($row['token'], 'event')];
+    }
+
+    /** The form's Apply button: what a code takes off a subtotal. Checked again when the booking is made. */
+    public static function promo_preview(WP_REST_Request $req) {
+        $kind = $req->get_param('kind') === 'event' ? 'event' : 'room';
+        $subtotal = max(0, (float) $req->get_param('subtotal'));
+        $ok = MCERB_Promos::check((string) $req->get_param('code'), $kind, sanitize_email((string) $req->get_param('email')), $subtotal);
+        if (is_wp_error($ok)) {
+            return $ok;
+        }
+        $p = MCERB_Promos::find($ok[0]);
+        $total = max(0, $subtotal - $ok[1]);
+        return ['code' => $ok[0], 'label' => MCERB_Promos::label($p), 'off' => $ok[1], 'off_text' => '-' . MCERB_Frontend::money($ok[1]),
+            'total' => $total, 'total_text' => MCERB_Frontend::money($total), 'terms' => $total <= 0 && MCERB_Bookings::terms($kind) !== ''];
+    }
+
+    private static function waiting_row(WP_REST_Request $req) {
+        $row = MCERB_Bookings::by_token($req['token']);
+        if (!$row) {
+            return new WP_Error('mcerb_token', __('We can\'t find that booking.', 'mcerb'), ['status' => 404]);
+        }
+        if ($row['status'] !== 'pending' || $row['receipt_file']) {
+            return new WP_Error('mcerb_status', __('This booking is no longer waiting for payment.', 'mcerb'), ['status' => 409]);
+        }
+        return $row;
+    }
+
+    /** A code typed on the pay page, when none was typed on the form. */
+    public static function promo_apply(WP_REST_Request $req) {
+        $row = self::waiting_row($req);
+        if (is_wp_error($row)) {
+            return $row;
+        }
+        if ($row['promo_code'] !== '') {
+            return new WP_Error('mcerb_promo', __('This booking already has a promo code.', 'mcerb'), ['status' => 409]);
+        }
+        $ok = MCERB_Promos::check((string) $req->get_param('code'), $row['kind'], $row['guest_email'], (float) $row['amount']);
+        if (is_wp_error($ok)) {
+            return $ok;
+        }
+        MCERB_Bookings::set_promo((int) $row['id'], $ok[0], $ok[1], round((float) $row['amount'] - $ok[1], 2));
+        return ['ok' => true];
+    }
+
+    /** "Confirm booking" when a code brought the total to 0 on the pay page. */
+    public static function confirm_free(WP_REST_Request $req) {
+        $row = self::waiting_row($req);
+        if (is_wp_error($row)) {
+            return $row;
+        }
+        if ((float) $row['amount'] > 0) {
+            return new WP_Error('mcerb_not_free', __('This booking still has a total to pay.', 'mcerb'), ['status' => 409]);
+        }
+        if (MCERB_Bookings::terms($row['kind']) !== '' && !$req->get_param('terms')) {
+            return new WP_Error('mcerb_terms', __('Tick the box to agree to the Terms and conditions.', 'mcerb'), ['status' => 400]);
+        }
+        MCERB_Bookings::confirm_free((int) $row['id']);
+        MCERB_Emails::booked(MCERB_Bookings::get((int) $row['id']));
+        return ['ok' => true];
     }
 
     public static function method(WP_REST_Request $req) {
@@ -135,6 +199,9 @@ class MCERB_Rest {
         if ($row['status'] !== 'pending') {
             return new WP_Error('mcerb_status', __('This booking is no longer waiting for payment.', 'mcerb'), ['status' => 409]);
         }
+        if (MCERB_Bookings::terms($row['kind']) !== '' && !$req->get_param('terms')) {
+            return new WP_Error('mcerb_terms', __('Tick the box to agree to the Terms and conditions.', 'mcerb'), ['status' => 400]);
+        }
         $methods = MCERB_Settings::methods();
         $method = isset($methods[$row['pay_method']]) ? $row['pay_method'] : (count($methods) === 1 ? key($methods) : '');
         if ($methods && !isset($methods[$method])) {
@@ -151,7 +218,7 @@ class MCERB_Rest {
         if ($method !== $row['pay_method']) {
             MCERB_Bookings::set_method((int) $row['id'], $method);
         }
-        MCERB_Bookings::attach_receipt((int) $row['id'], $name);
+        MCERB_Bookings::attach_receipt((int) $row['id'], $name, (bool) $req->get_param('terms'));
         return ['ok' => true];
     }
 }

@@ -43,6 +43,11 @@ class MCERB_Frontend {
                 'sending'   => __('Sending...', 'mcerb'),
                 'show'      => __('Show', 'mcerb'),
                 'hide'      => __('Hide', 'mcerb'),
+                'promo'     => __('Promo code', 'mcerb'),
+                'apply'     => __('Apply', 'mcerb'),
+                'terms_needed' => __('Tick the box to agree to the Terms and conditions.', 'mcerb'),
+                'terms_room'   => self::terms_box('room', 'mcerb-terms-room'),
+                'terms_event'  => self::terms_box('event', 'mcerb-terms-event'),
                 'weekdays'  => [__('Sun', 'mcerb'), __('Mon', 'mcerb'), __('Tue', 'mcerb'), __('Wed', 'mcerb'), __('Thu', 'mcerb'), __('Fri', 'mcerb'), __('Sat', 'mcerb')],
             ],
         ]);
@@ -67,6 +72,16 @@ class MCERB_Frontend {
         $alt = sprintf(__('%s QR code', 'mcerb'), $what);
         return sprintf('<div class="mcerb-qr"><img src="%1$s" alt="%2$s" width="200" height="200" loading="lazy"><a class="mcerb-copy" href="%3$s" download>%4$s</a></div>',
             esc_url((string) wp_get_attachment_image_url($id, 'medium')), esc_attr($alt), esc_url($full), esc_html__('Save QR', 'mcerb'));
+    }
+
+    /** The Terms checkbox with the text it agrees to; '' when the venue set no Terms for this kind. */
+    public static function terms_box(string $kind, string $id): string {
+        $text = MCERB_Bookings::terms($kind);
+        if ($text === '') {
+            return '';
+        }
+        return sprintf('<div class="mcerb-terms"><label><input type="checkbox" name="terms" value="1" id="%1$s" required> %2$s</label><details><summary>%3$s</summary><div class="mcerb-terms-text">%4$s</div></details><p class="mcerb-error" data-for="terms" role="alert"></p></div>',
+            esc_attr($id), esc_html__('I agree to the Terms and conditions', 'mcerb'), esc_html__('Read the terms', 'mcerb'), wpautop(esc_html($text)));
     }
 
     public static function money(float $amount): string {
@@ -118,7 +133,15 @@ class MCERB_Frontend {
         ob_start(); ?>
         <div class="mcerb mcerb-pay" data-token="<?php echo esc_attr($b['token']); ?>">
           <div class="mcerb-pay-main">
-            <?php if ($b['status'] === 'pending' && !$b['receipt_file']) : ?>
+            <?php if ($b['status'] === 'pending' && !$b['receipt_file'] && (float) $b['amount'] <= 0) : ?>
+              <h2 class="mcerb-h"><?php esc_html_e('Nothing to pay', 'mcerb'); ?></h2>
+              <p class="mcerb-lede"><?php esc_html_e('Your promo code covers the total. Confirm to finish.', 'mcerb'); ?></p>
+              <form class="mcerb-confirm-free" novalidate>
+                <?php echo self::terms_box($b['kind'], 'mcerb-terms-free'); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?>
+                <p class="mcerb-error mcerb-form-error" role="alert"></p>
+                <button type="submit" class="mcerb-btn"><?php echo esc_html($is_event ? __('Confirm tickets', 'mcerb') : __('Confirm booking', 'mcerb')); ?></button>
+              </form>
+            <?php elseif ($b['status'] === 'pending' && !$b['receipt_file']) : ?>
               <h2 class="mcerb-h"><?php esc_html_e('Send your payment', 'mcerb'); ?></h2>
               <p class="mcerb-lede"><?php printf(esc_html__('Pay the exact total, then upload the receipt. We hold your booking until %s.', 'mcerb'), esc_html(wp_date('D, M j, g:i A', MCERB_Bookings::ts($b['hold_until'])))); ?></p>
               <?php $methods = MCERB_Settings::methods(); $chosen = isset($methods[$b['pay_method']]) ? $b['pay_method'] : (count($methods) === 1 ? key($methods) : ''); // a method removed from Settings since then no longer counts ?>
@@ -149,13 +172,14 @@ class MCERB_Frontend {
                 <p class="mcerb-help" id="mcerb-receipt-help"><?php esc_html_e('A screenshot or photo of the receipt: JPG, PNG or PDF, up to 5 MB.', 'mcerb'); ?></p>
                 <input id="mcerb-receipt" name="receipt" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" aria-describedby="mcerb-receipt-help mcerb-receipt-error" required>
                 <p class="mcerb-error" id="mcerb-receipt-error" role="alert"></p>
+                <?php echo self::terms_box($b['kind'], 'mcerb-terms-pay'); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside ?>
                 <button type="submit" class="mcerb-btn"><?php esc_html_e('I\'ve sent the payment', 'mcerb'); ?></button>
               </form>
             <?php elseif ($b['status'] === 'pending') : ?>
               <h2 class="mcerb-h"><?php esc_html_e('Receipt received', 'mcerb'); ?></h2>
               <p class="mcerb-lede"><?php esc_html_e('We\'ll check your payment and confirm your booking soon.', 'mcerb'); ?></p>
             <?php elseif ($b['status'] === 'confirmed') : ?>
-              <h2 class="mcerb-h"><?php esc_html_e('You\'re booked', 'mcerb'); ?></h2>
+              <h2 class="mcerb-h"><?php echo esc_html($is_event ? __('Your tickets are confirmed', 'mcerb') : __('You\'re booked', 'mcerb')); ?></h2>
               <p class="mcerb-lede"><?php esc_html_e('Show this reference at the counter.', 'mcerb'); ?></p>
             <?php else : ?>
               <h2 class="mcerb-h"><?php echo esc_html($b['status'] === 'expired' ? __('This booking expired', 'mcerb') : __('This booking was declined', 'mcerb')); ?></h2>
@@ -163,8 +187,16 @@ class MCERB_Frontend {
               <p><a class="mcerb-btn" href="<?php echo $book_again; ?>"><?php esc_html_e('Book again', 'mcerb'); ?></a></p>
             <?php endif; ?>
           </div>
-          <aside class="mcerb-summary mcerb-card">
-            <h3><?php esc_html_e('Your booking', 'mcerb'); ?></h3>
+          <aside class="mcerb-side">
+            <?php if ($b['status'] === 'pending' && !$b['receipt_file'] && $b['promo_code'] === '' && (float) $b['amount'] > 0) : ?>
+            <form class="mcerb-promo mcerb-card" novalidate>
+              <label for="mcerb-promo-pay"><?php esc_html_e('Promo code', 'mcerb'); ?></label>
+              <div class="mcerb-promo-row"><input id="mcerb-promo-pay" name="promo" type="text" autocomplete="off" autocapitalize="characters"> <button type="submit" class="mcerb-btn mcerb-btn-quiet"><?php esc_html_e('Apply', 'mcerb'); ?></button></div>
+              <p class="mcerb-error" data-for="promo" role="alert"></p>
+            </form>
+            <?php endif; ?>
+          <div class="mcerb-summary mcerb-card">
+            <h3><?php echo esc_html($is_event ? __('Your tickets', 'mcerb') : __('Your booking', 'mcerb')); ?></h3>
             <dl>
               <dt><?php esc_html_e('Reference', 'mcerb'); ?></dt><dd><?php echo esc_html($b['ref']); ?></dd>
               <?php if ($is_event) : ?>
@@ -177,9 +209,14 @@ class MCERB_Frontend {
               <?php foreach ($is_event ? (array) json_decode((string) $b['items'], true) : [] as $line) : ?>
               <dt><?php echo esc_html($line['name']); ?></dt><dd><?php echo esc_html(sprintf('%d × %s', $line['persons'], self::money((float) $line['price']))); ?></dd>
               <?php endforeach; ?>
+              <?php if ((float) $b['discount'] > 0) : ?>
+              <dt><?php esc_html_e('Subtotal', 'mcerb'); ?></dt><dd><?php echo esc_html(self::money((float) $b['amount'] + (float) $b['discount'])); ?></dd>
+              <dt><?php printf(esc_html__('Promo code %s', 'mcerb'), '<strong>' . esc_html($b['promo_code']) . '</strong>'); ?></dt><dd class="mcerb-discount"><?php echo esc_html('-' . self::money((float) $b['discount'])); ?></dd>
+              <?php endif; ?>
               <dt><?php esc_html_e('Total', 'mcerb'); ?></dt><dd class="mcerb-total"><?php echo esc_html(self::money((float) $b['amount'])); ?></dd>
             </dl>
-            <?php if (!$is_event && $room['credit']) : ?><p class="mcerb-help"><?php esc_html_e('The full amount is credit: order up to the total in food and drinks during your booking.', 'mcerb'); ?></p><?php endif; ?>
+            <?php if (!$is_event && $room['credit'] && (float) $b['amount'] > 0) : ?><p class="mcerb-help"><?php esc_html_e('The full amount is credit: order up to the total in food and drinks during your booking.', 'mcerb'); ?></p><?php endif; ?>
+          </div>
           </aside>
         </div>
         <?php

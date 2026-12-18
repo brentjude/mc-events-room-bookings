@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       MC Events + Room Bookings
  * Description:       Hourly room bookings and event tickets, paid by manual transfer and confirmed by hand.
- * Version:           0.6.0
+ * Version:           0.7.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Modern Chameleon
@@ -12,7 +12,7 @@
 
 defined('ABSPATH') || exit;
 
-define('MCERB_VERSION', '0.6.0');
+define('MCERB_VERSION', '0.7.0');
 define('MCERB_FILE', __FILE__);
 define('MCERB_DIR', plugin_dir_path(__FILE__));
 define('MCERB_URL', plugin_dir_url(__FILE__));
@@ -32,6 +32,7 @@ require_once MCERB_DIR . 'includes/class-rest.php';
 require_once MCERB_DIR . 'includes/class-frontend.php';
 require_once MCERB_DIR . 'includes/class-admin.php';
 require_once MCERB_DIR . 'includes/class-account.php';
+require_once MCERB_DIR . 'includes/class-promos.php';
 
 register_activation_hook(__FILE__, ['MCERB_Schema', 'activate']);
 
@@ -47,6 +48,7 @@ add_action('plugins_loaded', function () {
     MCERB_Frontend::init();
     MCERB_Admin::init();
     MCERB_Account::init();
+    MCERB_Promos::init();
 });
 
 add_action('elementor/widgets/register', function ($widgets) {

@@ -17,6 +17,10 @@ class MCERB_Emails {
     }
 
     public static function created(array $b) {
+        if ($b['source'] === 'walkin') { // entered by an admin and paid at the counter: only the Guest hears, as Confirmed
+            self::to_guest('confirmed', $b);
+            return;
+        }
         $paid = $b['status'] === 'confirmed';
         if (MCERB_Settings::get('mail_admin_new')) {
             $lines = [
@@ -24,7 +28,7 @@ class MCERB_Emails {
                 '',
                 __('Reference', 'mcerb') . ': ' . $b['ref'],
                 __('When', 'mcerb') . ': ' . self::when($b),
-                __('Total', 'mcerb') . ': ' . MCERB_Frontend::money((float) $b['amount']) . ($paid ? ' (' . __('nothing to pay, confirmed', 'mcerb') . ')' : ''),
+                __('Total', 'mcerb') . ': ' . MCERB_Frontend::money((float) $b['amount']) . ((float) $b['discount'] > 0 ? ' (' . $b['promo_code'] . ')' : '') . ($paid ? ' (' . __('nothing to pay, confirmed', 'mcerb') . ')' : ''),
                 __('Guest', 'mcerb') . ': ' . $b['guest_name'] . ', ' . $b['guest_phone'] . ', ' . $b['guest_email'],
             ];
             if (!$paid) {
@@ -36,13 +40,18 @@ class MCERB_Emails {
         self::to_guest($paid ? 'booked' : 'received', $b);
     }
 
+    /** "You're booked" after a code brought a waiting booking to 0 on the pay page. */
+    public static function booked(array $b) {
+        self::to_guest('booked', $b);
+    }
+
     /** After an admin confirms or declines; $reason is the optional note typed with Decline. */
     public static function decided(array $b, string $reason = '') {
         self::to_guest($b['status'] === 'confirmed' ? 'confirmed' : 'declined', $b, $reason);
     }
 
     private static function to_guest(string $k, array $b, string $reason = '') {
-        if (MCERB_Settings::get(self::SWITCHES[$k])) {
+        if ($b['guest_email'] !== '' && MCERB_Settings::get(self::SWITCHES[$k])) { // a Walk-in may have no email
             [$subject, $lines] = self::guest($k, $b, $reason);
             self::send([$b['guest_email']], $subject, $lines);
         }
@@ -51,8 +60,8 @@ class MCERB_Emails {
     /** [subject, lines] of one Booking email: the venue's message, the details, the venue's note. */
     public static function guest(string $k, array $b, string $reason = ''): array {
         $map = ['{name}' => $b['guest_name'], '{what}' => self::what($b), '{ref}' => $b['ref']];
-        $t = function ($part) use ($k, $map) {
-            return trim(strtr((string) MCERB_Settings::get('t_' . $k . '_' . $part), $map));
+        $t = function ($part) use ($k, $map, $b) {
+            return trim(strtr((string) MCERB_Settings::get(($b['kind'] === 'event' ? 'te_' : 't_') . $k . '_' . $part), $map));
         };
         $lines = explode("\n", $t('msg'));
         if ($reason !== '') {
@@ -62,6 +71,9 @@ class MCERB_Emails {
         $lines[] = '';
         $lines[] = __('Reference', 'mcerb') . ': ' . $b['ref'];
         $lines[] = __('When', 'mcerb') . ': ' . self::when($b);
+        if ((float) $b['discount'] > 0) {
+            $lines[] = sprintf(__('Promo code %1$s: -%2$s', 'mcerb'), $b['promo_code'], MCERB_Frontend::money((float) $b['discount']));
+        }
         $lines[] = ($k === 'confirmed' ? __('Paid', 'mcerb') : __('Total', 'mcerb')) . ': ' . MCERB_Frontend::money((float) $b['amount']);
         if ($k === 'received') {
             $lines[] = '';
@@ -90,13 +102,16 @@ class MCERB_Emails {
             wp_die(esc_html__('You can\'t do that.', 'mcerb'), '', ['response' => 403]);
         }
         global $wpdb;
-        $b = $wpdb->get_row('SELECT * FROM ' . MCERB_Schema::bookings_table() . ' ORDER BY id DESC LIMIT 1', ARRAY_A);
-        if ($b) {
-            foreach (array_keys(self::SWITCHES) as $k) {
+        $sent = false;
+        foreach (['room', 'event'] as $kind) { // the newest of each kind, so both email sets are tried
+            $b = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . MCERB_Schema::bookings_table() . ' WHERE kind = %s ORDER BY id DESC LIMIT 1', $kind), ARRAY_A);
+            foreach ($b ? array_keys(self::SWITCHES) : [] as $k) {
                 [$subject, $lines] = self::guest($k, $b, $k === 'declined' ? __('Your reason shows here when you type one.', 'mcerb') : '');
                 self::send(MCERB_Settings::admin_emails(), '[' . __('Test', 'mcerb') . '] ' . $subject, $lines);
+                $sent = true;
             }
         }
+        $b = $sent;
         wp_safe_redirect(admin_url('admin.php?page=mcerb-settings&tab=notifications&mcerb_test=' . ($b ? 'sent' : 'none')));
         exit;
     }

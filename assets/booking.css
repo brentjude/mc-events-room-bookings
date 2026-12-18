@@ -77,7 +77,22 @@
 .mcerb.mcerb .mcerb-upload { display: grid; gap: 8px; margin-top: 8px; }
 .mcerb.mcerb .mcerb-upload .mcerb-help { margin: 0; }
 .mcerb.mcerb .mcerb-upload .mcerb-btn { justify-self: start; margin-top: 8px; }
-.mcerb.mcerb .mcerb-summary { position: sticky; top: 24px; }
+.mcerb.mcerb .mcerb-side { position: sticky; top: 24px; display: grid; gap: 16px; }
+.mcerb.mcerb .mcerb-promo-row { display: flex; gap: 8px; }
+.mcerb.mcerb .mcerb-promo-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+.mcerb.mcerb .mcerb-btn-quiet { min-height: 44px; padding: 0 18px; background: transparent; color: var(--mcerb-ink); border: 1px solid var(--mcerb-line); }
+.mcerb.mcerb .mcerb-btn-quiet:hover { color: var(--mcerb-ink); }
+.mcerb.mcerb form.mcerb-promo { display: grid; gap: 8px; }
+.mcerb.mcerb .mcerb-promo-out { margin: 6px 0 0; font-weight: 600; }
+.mcerb.mcerb .mcerb-promo-out:empty { display: none; }
+.mcerb.mcerb .mcerb-discount { color: var(--mcerb-ink); font-weight: 600; }
+.mcerb.mcerb .mcerb-terms { display: grid; gap: 6px; margin-top: 12px; }
+.mcerb.mcerb .mcerb-terms label { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; }
+.mcerb.mcerb .mcerb-terms input[type=checkbox] { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
+.mcerb.mcerb .mcerb-terms summary { cursor: pointer; color: var(--mcerb-muted); text-decoration: underline; }
+.mcerb.mcerb .mcerb-terms-text { max-height: 240px; overflow: auto; margin-top: 8px; padding: 12px; border: 1px solid var(--mcerb-line); border-radius: var(--mcerb-radius); font-size: 14px; color: var(--mcerb-muted); }
+.mcerb.mcerb .mcerb-confirm-free { display: grid; gap: 8px; }
+.mcerb.mcerb .mcerb-confirm-free .mcerb-btn { justify-self: start; }
 .mcerb.mcerb .mcerb-total { font-size: 1.2em; }
 
 .mcerb.mcerb .mcerb-qr { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
@@ -165,7 +180,7 @@
   .mcerb.mcerb .mcerb-next-text { display: none; }
   .mcerb.mcerb .mcerb-dot { bottom: 4px; width: 5px; height: 5px; }
   .mcerb.mcerb.mcerb-pay { grid-template-columns: 1fr; }
-  .mcerb.mcerb .mcerb-summary { position: static; order: -1; }
+  .mcerb.mcerb .mcerb-side { position: static; order: -1; }
   .mcerb.mcerb .mcerb-week, .mcerb.mcerb .mcerb-month { gap: 4px; }
   .mcerb.mcerb .mcerb-day { height: 44px; border-radius: calc(var(--mcerb-radius) * .6); }
   .mcerb.mcerb .mcerb-hours { grid-template-columns: repeat(3, 1fr); }

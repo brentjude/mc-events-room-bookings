@@ -58,7 +58,8 @@ class MCERB_Bookings {
     }
 
     /** One Room's day with live availability. */
-    public static function day(array $room, string $date): array {
+    /** $lead: minutes before an Hour's start it can still be booked; a Walk-in passes -59 so the Hour already running counts. */
+    public static function day(array $room, string $date, ?int $lead = null): array {
         $tz = wp_timezone();
         $start = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $tz);
         if (!$start) {
@@ -66,11 +67,11 @@ class MCERB_Bookings {
         }
         $taken = self::taken($room['id'], $start->getTimestamp(), $start->modify('+1 day')->getTimestamp());
         return MCERB_Availability::day($room, $date, $tz, time(), $taken,
-            (int) MCERB_Settings::get('lead_minutes'), (int) MCERB_Settings::get('ahead_days'));
+            $lead ?? (int) MCERB_Settings::get('lead_minutes'), (int) MCERB_Settings::get('ahead_days'));
     }
 
     /** Name, mobile and email checked; returns [name, phone, email] or WP_Error with one message per field. */
-    public static function guest(array $guest) {
+    public static function guest(array $guest, bool $email_optional = false) {
         $name  = trim(sanitize_text_field($guest['name'] ?? ''));
         $phone = trim(sanitize_text_field($guest['phone'] ?? ''));
         $email = sanitize_email($guest['email'] ?? '');
@@ -81,26 +82,63 @@ class MCERB_Bookings {
         if (!preg_match('/^[0-9+()\s-]{7,20}$/', $phone)) {
             $errors['phone'] = __('Enter a mobile number we can text.', 'mcerb');
         }
-        if (!is_email($email)) {
+        if (!is_email($email) && !($email_optional && $email === '')) {
             $errors['email'] = __('Enter an email like you@example.com.', 'mcerb');
         }
         return $errors ? new WP_Error('mcerb_fields', __('Check your details.', 'mcerb'), ['status' => 400, 'fields' => $errors]) : [$name, $phone, $email];
     }
 
     /**
+     * The Promo code, Terms and Walk-in parts of a new booking's row. $guest may hold promo and terms;
+     * $opts: walkin (bool), method (Payment method of a Walk-in). Returns fields to insert, or WP_Error.
+     */
+    public static function extras(string $kind, float $subtotal, array $guest, string $email, array $opts) {
+        $walkin = !empty($opts['walkin']);
+        $code = trim((string) ($guest['promo'] ?? ''));
+        $off = 0.0;
+        if ($code !== '') {
+            $ok = MCERB_Promos::check($code, $kind, $email, $subtotal);
+            if (is_wp_error($ok)) {
+                return $ok;
+            }
+            [$code, $off] = $ok;
+        }
+        $amount = round($subtotal - $off, 2);
+        $free = $amount <= 0;
+        $agreed = !empty($guest['terms']);
+        if (!$walkin && $free && !$agreed && self::terms($kind) !== '') { // nothing to pay, so this is the last step: agree here
+            $msg = __('Tick the box to agree to the Terms and conditions.', 'mcerb');
+            return new WP_Error('mcerb_terms', $msg, ['status' => 400, 'fields' => ['terms' => $msg]]);
+        }
+        $now = time();
+        return [
+            'promo_code' => $code, 'discount' => $off, 'amount' => $amount,
+            'terms_at' => $agreed && !$walkin ? self::utc($now) : null,
+            'source' => $walkin ? 'walkin' : 'online',
+            'pay_method' => $walkin && !$free ? (string) ($opts['method'] ?? 'cash') : '',
+            'confirmed' => $walkin || $free,
+        ];
+    }
+
+    /** The venue's Terms for a kind of booking; '' means no checkbox. */
+    public static function terms(string $kind): string {
+        return (string) MCERB_Settings::get($kind === 'event' ? 'terms_event' : 'terms_room');
+    }
+
+    /**
      * Buys Persons for one Event date. $want: Ticket type id => Persons. The date's row is locked while places are
      * counted, so two Guests can't both take the last places. A total of 0 is confirmed straight away.
      */
-    public static function create_event_purchase(int $event_id, int $date_id, array $want, array $guest) {
+    public static function create_event_purchase(int $event_id, int $date_id, array $want, array $guest, array $opts = []) {
         global $wpdb;
         $date = MCERB_Events::date($date_id);
         if (get_post_type($event_id) !== MCERB_Events::TYPE || get_post_status($event_id) !== 'publish' || MCERB_Events::is_private($event_id) || !$date || $date['event_id'] !== $event_id) {
             return new WP_Error('mcerb_event', __('That event isn\'t available.', 'mcerb'), ['status' => 400]);
         }
-        if ($date['start'] <= time()) {
+        if ((empty($opts['walkin']) ? $date['start'] : $date['end']) <= time()) { // a Walk-in can still buy while it runs
             return new WP_Error('mcerb_started', __('This date has already started. Pick another date.', 'mcerb'), ['status' => 409]);
         }
-        $g = self::guest($guest);
+        $g = self::guest($guest, !empty($opts['walkin']));
         if (is_wp_error($g)) {
             return $g;
         }
@@ -132,15 +170,21 @@ class MCERB_Bookings {
                 $amount += $t['price'] * (int) $n;
             }
         }
+        $x = self::extras('event', $amount, $guest, $email, $opts);
+        if (is_wp_error($x)) {
+            $wpdb->query('ROLLBACK');
+            return $x;
+        }
         $now = time();
-        $free = $amount <= 0;
+        $free = $x['confirmed'];
         $ok = $wpdb->insert($b, [
             'token' => bin2hex(random_bytes(16)), 'kind' => 'event', 'event_id' => $event_id, 'date_id' => $date_id,
             'starts_at' => self::utc($date['start']), 'ends_at' => self::utc($date['end']),
             'persons' => array_sum(array_column($items, 'persons')), 'items' => wp_json_encode($items),
-            'amount' => round($amount, 2), 'status' => $free ? 'confirmed' : 'pending',
+            'amount' => $x['amount'], 'discount' => $x['discount'], 'promo_code' => $x['promo_code'], 'terms_at' => $x['terms_at'],
+            'source' => $x['source'], 'pay_method' => $x['pay_method'], 'status' => $free ? 'confirmed' : 'pending',
             'hold_until' => self::utc($free ? $now : MCERB_Availability::hold_until($now, $date['start'], (int) MCERB_Settings::get('hold_hours'))),
-            'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email, 'user_id' => get_current_user_id() ?: null,
+            'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email, 'user_id' => empty($opts['walkin']) ? (get_current_user_id() ?: null) : null,
             'created_at' => self::utc($now), 'updated_at' => self::utc($now),
         ]);
         if (!$ok) {
@@ -159,19 +203,19 @@ class MCERB_Bookings {
      * Books a run of Hours. Every rule is checked again here; the price is worked out here.
      * Returns the booking row, or WP_Error.
      */
-    public static function create_room_booking(int $room_id, string $date, array $starts, array $guest) {
+    public static function create_room_booking(int $room_id, string $date, array $starts, array $guest, array $opts = []) {
         global $wpdb;
         if (get_post_type($room_id) !== MCERB_Rooms::TYPE || get_post_status($room_id) !== 'publish') {
             return new WP_Error('mcerb_room', __('That room is not available.', 'mcerb'), ['status' => 400]);
         }
-        $g = self::guest($guest);
+        $g = self::guest($guest, !empty($opts['walkin']));
         if (is_wp_error($g)) {
             return $g;
         }
         list($name, $phone, $email) = $g;
 
         $room = MCERB_Rooms::config($room_id);
-        $day = self::day($room, $date);
+        $day = self::day($room, $date, empty($opts['walkin']) ? null : -59);
         $starts = array_values(array_unique(array_map('intval', $starts)));
         sort($starts);
         $problem = MCERB_Availability::check_run($day, $starts, $room['min_hours']);
@@ -188,15 +232,21 @@ class MCERB_Bookings {
         $now   = time();
         $first = $starts[0];
         $hours = count($starts);
-        $hold  = MCERB_Availability::hold_until($now, $first, (int) MCERB_Settings::get('hold_hours'));
+        $x = self::extras('room', round($room['price'] * $hours, 2), $guest, $email, $opts);
+        if (is_wp_error($x)) {
+            return $x;
+        }
+        $hold  = $x['confirmed'] ? $now : MCERB_Availability::hold_until($now, $first, (int) MCERB_Settings::get('hold_hours'));
         $b = MCERB_Schema::bookings_table();
 
         $wpdb->query('START TRANSACTION');
         $ok = $wpdb->insert($b, [
             'token' => bin2hex(random_bytes(16)), 'kind' => 'room', 'room_id' => $room_id,
             'starts_at' => self::utc($first), 'ends_at' => self::utc($first + $hours * 3600), 'hours' => $hours,
-            'amount' => round($room['price'] * $hours, 2), 'status' => 'pending', 'hold_until' => self::utc($hold),
-            'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email, 'user_id' => get_current_user_id() ?: null,
+            'amount' => $x['amount'], 'discount' => $x['discount'], 'promo_code' => $x['promo_code'], 'terms_at' => $x['terms_at'],
+            'source' => $x['source'], 'pay_method' => $x['pay_method'],
+            'status' => $x['confirmed'] ? 'confirmed' : 'pending', 'hold_until' => self::utc($hold),
+            'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email, 'user_id' => empty($opts['walkin']) ? (get_current_user_id() ?: null) : null,
             'created_at' => self::utc($now), 'updated_at' => self::utc($now),
         ]);
         $id = (int) $wpdb->insert_id;
@@ -246,9 +296,22 @@ class MCERB_Bookings {
         $wpdb->update(MCERB_Schema::bookings_table(), ['pay_method' => $method, 'updated_at' => self::utc(time())], ['id' => $id]);
     }
 
-    public static function attach_receipt(int $id, string $file) {
+    public static function attach_receipt(int $id, string $file, bool $agreed = false) {
         global $wpdb;
-        $wpdb->update(MCERB_Schema::bookings_table(), ['receipt_file' => $file, 'receipt_at' => self::utc(time()), 'updated_at' => self::utc(time())], ['id' => $id]);
+        $now = self::utc(time());
+        $wpdb->update(MCERB_Schema::bookings_table(), ['receipt_file' => $file, 'receipt_at' => $now, 'updated_at' => $now] + ($agreed ? ['terms_at' => $now] : []), ['id' => $id]);
+    }
+
+    public static function set_promo(int $id, string $code, float $off, float $amount) {
+        global $wpdb;
+        $wpdb->update(MCERB_Schema::bookings_table(), ['promo_code' => $code, 'discount' => $off, 'amount' => max(0, $amount), 'updated_at' => self::utc(time())], ['id' => $id]);
+    }
+
+    /** A pending booking a code made free: confirmed now, Terms agreed now (the box is checked before this is called). */
+    public static function confirm_free(int $id) {
+        global $wpdb;
+        $now = self::utc(time());
+        $wpdb->update(MCERB_Schema::bookings_table(), ['status' => 'confirmed', 'hold_until' => $now, 'terms_at' => $now, 'updated_at' => $now], ['id' => $id, 'status' => 'pending']);
     }
 
     /** Confirm or decline a pending booking. Declining frees its Hours. */

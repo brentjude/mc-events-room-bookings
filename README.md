@@ -7,4 +7,6 @@ Status: milestones 1 to 6 of 8 built (Room bookings; Events and Blocks; Private 
 - [Plan](docs/PLAN.md): what the plugin does
 - [Glossary](GLOSSARY.md): the words we use for it
 
+Made by [Modern Chameleon](https://modernchameleon.com), a digital marketing agency in Cebu, Philippines.
+
 Licence: GPL-2.0-or-later.

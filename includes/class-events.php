@@ -262,6 +262,26 @@ class MCERB_Events {
         return $out;
     }
 
+    /** Ended events (every date over) of published public Events: each one's last date, most recent first. */
+    public static function ended(string $category = '', int $limit = 200): array {
+        global $wpdb;
+        $t = MCERB_Schema::dates_table();
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT d.* FROM $t d JOIN {$wpdb->posts} p ON p.ID = d.event_id
+             WHERE p.post_type = %s AND p.post_status = 'publish'
+               AND d.id = (SELECT d2.id FROM $t d2 WHERE d2.event_id = d.event_id ORDER BY d2.ends_at DESC LIMIT 1)
+               AND d.ends_at <= %s ORDER BY d.starts_at DESC LIMIT %d",
+            self::TYPE, MCERB_Bookings::utc(time()), $limit
+        ), ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL
+        $out = [];
+        foreach ($rows as $r) {
+            if (!self::is_private((int) $r['event_id']) && ($category === '' || has_term($category, self::TAX, (int) $r['event_id']))) {
+                $out[] = self::date_row($r);
+            }
+        }
+        return $out;
+    }
+
     /** Persons held for one Event date (waiting for payment or confirmed), per Ticket type. */
     public static function sold(int $date_id): array {
         global $wpdb;

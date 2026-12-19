@@ -38,6 +38,10 @@ _Avoid_: Event link, URL, slug (in Guest-facing text)
 One date and time an **Event** runs. A repeating Event has many; places and sales count per Event date.
 _Avoid_: Occurrence, instance, session
 
+**Ended event**:
+An **Event** whose every **Event date** is over. It stays on the Events list and its own page so people can see what ran, but tickets are closed.
+_Avoid_: Past event, archived event, expired event
+
 **Private event**:
 An **Event** Guests never see and that sells no tickets, such as a birthday a host has booked. It still makes its **Rooms**' Hours Unavailable, shown as plain Unavailable with no name.
 _Avoid_: Block (for an event), closed event, exclusive

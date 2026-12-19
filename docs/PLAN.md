@@ -125,3 +125,11 @@ Settled on 2026-12-14. Terms as in `GLOSSARY.md`. No venue's details live in the
 - **Terms:** Settings > Terms tab, one text box for Room bookings and one for Event purchases. Checkbox "I agree to the Terms and conditions" with Read the terms opening the text in place, required before Upload receipt, before Confirm booking (₱0 on the pay page), or on the form when the form's code makes it ₱0. Time agreed saved and shown to admins. Empty box = no checkbox. Not in emails.
 - **Walk-ins:** Add walk-in on the Bookings screen (admins for now): Room booking or Event tickets, name and mobile required, email optional, Promo code, Payment method incl. Cash (walk-ins only). Confirmed at once, no Hold, no receipt, no Terms. Same clash and sold-out rules. Booking confirmed email only when an email is given.
 - **Release:** one version 0.7.0, tested on the local site, pushed only on the user's OK, zip for live (replaces the uninstalled 0.6.0).
+
+## 0.7.1 (settled 2026-12-19)
+
+- **Ended events stay visible.** The Events list shows upcoming Events first (soonest first), then Ended events (most recent first), no time limit. An Ended event's card reads "Ended" and still opens its page.
+- The Events list widget and `[mcerb_events]` get "Show ended events" (`ended="yes"`), on by default.
+- An Ended event's page keeps its poster, date and details, and shows "This event has ended. Tickets are closed." in place of the ticket form. Purchases were already refused once a date starts.
+- An Event with several dates: the card uses its soonest upcoming date; only when every date is over does it show the last date as Ended. Past dates leave "Pick a date" while any upcoming one remains.
+- The "Next event" hero stays upcoming only.

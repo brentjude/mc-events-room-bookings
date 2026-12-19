@@ -4,7 +4,7 @@ defined('ABSPATH') || exit;
 /**
  * Event shortcodes, also wrapped as Elementor widgets:
  * [mcerb_next_event category="" count="1"]  the next Events (one slide each, a carousel above 1), as a hero;
- * [mcerb_events category=""]      upcoming Events with category filters (?category=slug);
+ * [mcerb_events category="" ended="yes"] upcoming Events, then Ended events, with category filters (?category=slug);
  * [mcerb_tickets]                 one Event (/events/slug/date/, or ?event=ID&date=ID): dates, Ticket types, Persons, details. Shows the pay
  *                                 step when the URL carries a pay token, and the Events list when no Event is chosen.
  */
@@ -99,14 +99,18 @@ class MCERB_Events_Front {
 
     public static function events($atts = []): string {
         self::assets();
-        $atts = shortcode_atts(['category' => '', 'filters' => 'yes', 'limit' => 0], (array) $atts, 'mcerb_events');
+        $atts = shortcode_atts(['category' => '', 'filters' => 'yes', 'limit' => 0, 'ended' => 'yes'], (array) $atts, 'mcerb_events');
         $active = isset($_GET['category']) ? sanitize_title(wp_unslash($_GET['category'])) : sanitize_title($atts['category']);
-        // One card per Event, at its soonest upcoming date
+        // One card per Event, at its soonest upcoming date; then Ended events at their last date
         $first = [];
         $count = [];
         $terms = [];
-        foreach (MCERB_Events::upcoming() as $d) {
+        $upcoming = MCERB_Events::upcoming();
+        foreach ($upcoming as $d) {
             $count[$d['event_id']] = ($count[$d['event_id']] ?? 0) + 1;
+        }
+        $ended = $atts['ended'] === 'yes' ? MCERB_Events::ended() : [];
+        foreach (array_merge($upcoming, $ended) as $d) {
             if (!isset($first[$d['event_id']])) {
                 $first[$d['event_id']] = $d;
                 $ts = get_the_terms($d['event_id'], MCERB_Events::TAX);
@@ -138,8 +142,8 @@ class MCERB_Events_Front {
             <p class="mcerb-note"><?php esc_html_e('No events coming up yet. Check back soon.', 'mcerb'); ?></p>
           <?php else : ?>
             <div class="mcerb-ev-grid">
-              <?php foreach ($first as $d) : $e = MCERB_Events::config($d['event_id']); $url = MCERB_Events::url($e['id'], $d['id']); $more = $count[$e['id']] - 1; ?>
-                <article class="mcerb-ev">
+              <?php foreach ($first as $d) : $e = MCERB_Events::config($d['event_id']); $url = MCERB_Events::url($e['id'], $d['id']); $is_ended = !isset($count[$e['id']]); $more = ($count[$e['id']] ?? 1) - 1; ?>
+                <article class="mcerb-ev<?php echo $is_ended ? ' is-ended' : ''; ?>">
                   <?php if ($e['poster']) : ?>
                     <a class="mcerb-ev-poster" href="<?php echo esc_url($url); ?>" tabindex="-1" aria-hidden="true"><img src="<?php echo esc_url($e['poster']); ?>" alt="" loading="lazy"></a>
                   <?php endif; ?>
@@ -147,7 +151,7 @@ class MCERB_Events_Front {
                     <?php if ($e['cats']) : ?><p class="mcerb-eyebrow"><?php echo esc_html(self::cats($e)); ?></p><?php endif; ?>
                     <h3 class="mcerb-ev-title"><a href="<?php echo esc_url($url); ?>"><?php echo esc_html($e['title']); ?></a></h3>
                     <p class="mcerb-ev-when"><?php echo esc_html(MCERB_Events::when($d)); ?></p>
-                    <p class="mcerb-ev-price"><?php echo esc_html(self::price_line($e, $d['id'])); ?></p>
+                    <p class="mcerb-ev-price"><?php echo esc_html($is_ended ? __('Ended', 'mcerb') : self::price_line($e, $d['id'])); ?></p>
                     <?php if ($more > 0) : ?><p class="mcerb-help"><?php echo esc_html(sprintf(_n('+%d more date', '+%d more dates', $more, 'mcerb'), $more)); ?></p><?php endif; ?>
                   </div>
                 </article>
@@ -173,6 +177,7 @@ class MCERB_Events_Front {
         $dates = MCERB_Events::dates($event_id, true);
         $want = $slug !== '' ? MCERB_Events::find_date($event_id, (string) get_query_var('mcerb_date')) : (isset($_GET['date']) ? absint($_GET['date']) : 0);
         $date = $dates[0] ?? null;
+        $ended = !$dates ? (array_slice(MCERB_Events::dates($event_id), -1)[0] ?? null) : null; // an Ended event shows its last date
         foreach ($dates as $d) {
             if ($d['id'] === $want) {
                 $date = $d;
@@ -189,11 +194,13 @@ class MCERB_Events_Front {
             <div>
               <?php if ($e['cats']) : ?><p class="mcerb-eyebrow"><?php echo esc_html(self::cats($e)); ?></p><?php endif; ?>
               <h1 class="mcerb-h mcerb-tk-title"><?php echo esc_html($e['title']); ?></h1>
-              <?php if ($date) : ?><p class="mcerb-ev-when"><?php echo esc_html(MCERB_Events::when($date)); ?></p><?php endif; ?>
+              <?php if ($date || $ended) : ?><p class="mcerb-ev-when"><?php echo esc_html(MCERB_Events::when($date ?: $ended)); ?></p><?php endif; ?>
               <div class="mcerb-tk-text"><?php echo wp_kses_post(wpautop($e['content'])); ?></div>
             </div>
           </div>
-          <?php if (!$date) : ?>
+          <?php if ($ended) : ?>
+            <p class="mcerb-note"><?php esc_html_e('This event has ended. Tickets are closed.', 'mcerb'); ?></p>
+          <?php elseif (!$date) : ?>
             <p class="mcerb-note"><?php esc_html_e('This event has no dates coming up.', 'mcerb'); ?></p>
           <?php else : ?>
             <?php if (count($dates) > 1) : ?>
